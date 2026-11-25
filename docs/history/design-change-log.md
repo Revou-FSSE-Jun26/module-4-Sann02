@@ -17,7 +17,7 @@
 
 ## Stage 1 review notes
 
-- The restore-time `completed_at` rule is now set by the user's decision. Proposed `RESTORE_CONFLICT` wording for Requirement 20 and the Error Contract Appendix is pending user review; requirements have not been changed.
+- The restore-time `completed_at` rule and restore-conflict error contract were approved and added to Requirements 20 and the Error Contract Appendix in a separate requirements change.
 - Requirement conflicts: none identified. The requirements specify date-only due dates; the stale UTC-instant property text is corrected in Stage 4.
 - Requirements were read from `.kiro/specs/revotask-kanban-board/requirements.md`; that file was not edited.
 
@@ -26,16 +26,17 @@
 | Label | Change |
 |---|---|
 | F1 | Rewrote the request transaction as READ COMMITTED, lock Board row, read membership/role, compute, write, commit; serialization is per Board. |
-| F2 | Specified SSE replay from `board_events`, PostgreSQL LISTEN/NOTIFY fan-out, one multiplexed stream per tab, HTTP/2, session/membership closure, and 4-second polling fallback. |
+| F2 | Specified SSE replay from `board_events`, ID/sequence-only LISTEN/NOTIFY payloads, dedicated listener connection, one multiplexed stream per tab, HTTP/2, session/membership closure, and 3-second polling fallback. |
 | F3 | Documented User-then-Board lock ordering for restore and erasure, including the post-lock sole-administrator recheck. |
-| F4 | Added an idempotency claim before mutation work, uniqueness-based in-flight serialization, and canonical payload hashing including the resource ID. |
-| F5 | Added CSRF, CSP, CORS, HSTS, `__Host-` cookie, POST token confirmation, timing equalization, Argon2 concurrency cap, authenticated avatar reads, metadata-first dimension checks, and global invitation throttling. |
+| F4 | Added an idempotency claim in the mutation transaction, uniqueness-based in-flight serialization, rollback-safe result handling, and canonical payload hashing including the resource ID. |
+| F5 | Added CSRF, CSP, CORS, HSTS, `__Host-` cookie, POST token confirmation, timing equalization, four concurrent Argon2id hashes with queueing, authenticated avatar reads, metadata-first dimension checks, and global invitation throttling. |
 | F6 | Specified Unicode full case folding, LIKE escaping, trigram limitations for terms under 3 characters, and `COLLATE "C"` Board-name ordering. |
 | F7 | Defined foreground user actions for session touch, excluded background refetch and unread-count polling, and limited `last_seen_at` writes to once per minute. |
 | F8 | Added active-resource views as the required repository read boundary and required active checks for mutations. |
 
 ## Stage 2 review notes
 
-- New `[OPEN]` items: maximum concurrent Argon2id hashes; global invitation cap and rolling window; proposed `RESTORE_CONFLICT` pending user approval of the Requirement 20 and appendix wording.
-- Requirement conflicts: none for due-date instants. Requirements 12.3, 13.4, 13.5, and 17.3 use local date/Done semantics; 17.4's UTC interval is for timestamped analytics events.
+- New `[OPEN]` items from F5 were subsequently resolved by user decision: Argon2id concurrency is capped at 4 with excess work queued; global invitation cap is 5 per normalized recipient per rolling 24 hours; `RESTORE_CONFLICT` is now in the requirements appendix.
+- Requirement conflicts: none for due-date instants. A search for “instant” found only the UTC Glossary definition; Requirements 12.3, 13.4, 13.5, and 17.3 use local date/Done semantics; 17.4's UTC interval is for timestamped analytics events.
+- Follow-up decisions closed the Stage 2 open items: Argon2id concurrency is set to 4 with excess work queued; the global invitation cap is 5 per normalized recipient per rolling 24 hours; RESTORE_CONFLICT was added to the requirements appendix.
 - The workspace has no `.git` directory, so the requested Stage 1 commit could not be created (`git rev-parse --show-toplevel` reports “not a git repository”).
