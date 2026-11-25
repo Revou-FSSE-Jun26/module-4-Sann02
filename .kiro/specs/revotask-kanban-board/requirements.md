@@ -424,6 +424,7 @@ RevoTask is a Trello-like kanban board web application. Visitors register and lo
 3. IF restoration cannot reinstate at least one captured administrator, THEN THE Board_Service SHALL return HTTP 409 BOARD_RESTORE_UNAVAILABLE and leave the Board soft-deleted. If erasure removes all Restore_Authority entries, the Board SHALL remain unrestorable and its content SHALL be purged at the end of the Restore_Window.
 4. IF a User who is not in the Board's captured Restore_Authority requests restoration, or the request occurs after the 30-day Restore_Window, THEN THE Board_Service SHALL return HTTP 404 NOT_FOUND and SHALL leave the Board unchanged.
 5. DURING the Restore_Window, a restore request for a soft-deleted Column MAY include an optional new name. If the existing name conflicts with an active Column and no new name is supplied, or the supplied new name also conflicts, THE Column_Service SHALL return HTTP 409 RESTORE_CONFLICT and leave the Column unchanged. A supplied new name SHALL satisfy Requirement 7.1 and SHALL be applied on restore. A restored Column SHALL be placed last and SHALL NOT be the Done_Column. A restore request for a soft-deleted Card SHALL restore it to its original Column if that Column is active; if its original Column is not active, THE Card_Service SHALL return HTTP 409 RESTORE_CONFLICT and leave the Card unchanged. If that Column already contains 1,000 active Cards, THE Card_Service SHALL return HTTP 409 CARD_LIMIT_REACHED and leave the Card unchanged. A restored Card SHALL be placed at the end of its Column with a new Rank_Key and its assignee SHALL be cleared if the assignee is no longer a Board_User. If the original Column is the Done_Column at restore time, THE Card_Service SHALL set Completed_At to the restore time and write a Completion_Event atomically; otherwise Completed_At SHALL be null. A restore request for a soft-deleted Comment whose parent Card is not active SHALL return HTTP 409 RESTORE_CONFLICT and leave the Comment unchanged.
+6. WHEN a User requests restoration of a soft-deleted Column, Card, or Comment during the Restore_Window, THE RevoTask SHALL authorize the request only if the User is a current Board_Administrator, except that the Card's creator MAY also restore that Card and the Comment's author MAY also restore that Comment. IF any other User requests restoration, THEN THE relevant Service SHALL return HTTP 404 NOT_FOUND, indistinguishable from a nonexistent or inaccessible resource, and leave the resource unchanged. Soft-deleted Columns, Cards, and Comments SHALL be omitted from ordinary reads and SHALL be visible for restoration only to the eligible actors in this criterion. Board restoration authorization remains governed by criteria 20.1–20.4.
 
 ### Requirement 21: Account Erasure
 
@@ -467,7 +468,7 @@ CONFLICT is a category for HTTP 409 responses and SHALL NOT be emitted as an err
 | LAST_ADMINISTRATOR | 409 | 3.5, 6.8, 18.13 |
 | MESSAGE_ENQUEUE_UNAVAILABLE | 503 | 1.1, 2.9, 4.8, 6.1 |
 | MOVE_ANCHOR_CONFLICT | 409 | 9.3 |
-| NOT_FOUND | 404 | 3.2, 5.9, 6.12, 8.8, 9.4, 12.7, 14.8–14.9, 15.7, 16.5, 18.12, 20.4 |
+| NOT_FOUND | 404 | 3.2, 5.9, 6.12, 8.8, 9.4, 12.7, 14.8–14.9, 15.7, 16.5, 18.12, 20.4, 20.6 |
 | PERSISTENCE_ERROR | 500 | 11.6 |
 | PROFILE_NOT_AVAILABLE | 404 | 4.10–4.11 |
 | RATE_LIMITED | 429 | 1.11, 2.3, 2.9, 4.8, 6.15, 10.12, 12.10, 18.1 |
