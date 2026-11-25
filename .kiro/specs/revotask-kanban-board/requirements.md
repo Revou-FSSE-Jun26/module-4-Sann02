@@ -423,9 +423,7 @@ RevoTask is a Trello-like kanban board web application. Visitors register and lo
 2. WHEN an eligible Restore_Authority requests restoration, THE Board_Service SHALL restore the Board and reinstate each captured membership and role only if that User is not erased and remains below the 100-active-Board Board_Cap. Members at the cap SHALL remain outside the restored Board and may be re-invited; Invitations revoked by deletion SHALL remain revoked.
 3. IF restoration cannot reinstate at least one captured administrator, THEN THE Board_Service SHALL return HTTP 409 BOARD_RESTORE_UNAVAILABLE and leave the Board soft-deleted. If erasure removes all Restore_Authority entries, the Board SHALL remain unrestorable and its content SHALL be purged at the end of the Restore_Window.
 4. IF a User who is not in the Board's captured Restore_Authority requests restoration, or the request occurs after the 30-day Restore_Window, THEN THE Board_Service SHALL return HTTP 404 NOT_FOUND and SHALL leave the Board unchanged.
-5. DURING the Restore_Window, a restore request for a soft-deleted Column MAY include an optional new name. If the existing name conflicts with an active Column and no new name is supplied, or the supplied new name also conflicts, THE Column_Service SHALL return HTTP 409 RESTORE_CONFLICT and leave the Column unchanged. A valid supplied name SHALL be applied on restore. A restored Column SHALL be placed last and SHALL NOT be the Done_Column.
-6. DURING the Restore_Window, a restore request for a soft-deleted Card SHALL restore it to its original Column if that Column is active, place it at the end of the Column with a new Rank_Key, and clear its assignee if the assignee is no longer a Board_User. If its original Column is not active, THE Card_Service SHALL return HTTP 409 RESTORE_CONFLICT and leave the Card unchanged. If the active Column already contains 1,000 active Cards, THE Card_Service SHALL return HTTP 409 CARD_LIMIT_REACHED and leave the Card unchanged. If the original Column is the Done_Column at restore time, THE Card_Service SHALL set Completed_At to the restore time and write a Completion_Event atomically; otherwise Completed_At SHALL be null.
-7. DURING the Restore_Window, a restore request for a soft-deleted Comment whose parent Card is not active SHALL return HTTP 409 RESTORE_CONFLICT and leave the Comment unchanged.
+5. DURING the Restore_Window, a restore request for a soft-deleted Column MAY include an optional new name. If the existing name conflicts with an active Column and no new name is supplied, or the supplied new name also conflicts, THE Column_Service SHALL return HTTP 409 RESTORE_CONFLICT and leave the Column unchanged. A supplied new name SHALL satisfy Requirement 7.1 and SHALL be applied on restore. A restored Column SHALL be placed last and SHALL NOT be the Done_Column. A restore request for a soft-deleted Card SHALL restore it to its original Column if that Column is active; if its original Column is not active, THE Card_Service SHALL return HTTP 409 RESTORE_CONFLICT and leave the Card unchanged. If that Column already contains 1,000 active Cards, THE Card_Service SHALL return HTTP 409 CARD_LIMIT_REACHED and leave the Card unchanged. A restored Card SHALL be placed at the end of its Column with a new Rank_Key and its assignee SHALL be cleared if the assignee is no longer a Board_User. If the original Column is the Done_Column at restore time, THE Card_Service SHALL set Completed_At to the restore time and write a Completion_Event atomically; otherwise Completed_At SHALL be null. A restore request for a soft-deleted Comment whose parent Card is not active SHALL return HTTP 409 RESTORE_CONFLICT and leave the Comment unchanged.
 
 ### Requirement 21: Account Erasure
 
@@ -449,7 +447,7 @@ CONFLICT is a category for HTTP 409 responses and SHALL NOT be emitted as an err
 | BOARD_CAPACITY_REACHED | 409 | 6.2, 6.14 |
 | BOARD_LIMIT_REACHED | 409 | 6.2, 18.5 |
 | BOARD_RESTORE_UNAVAILABLE | 409 | 20.3 |
-| CARD_LIMIT_REACHED | 409 | 18.5, 20.6 |
+| CARD_LIMIT_REACHED | 409 | 18.5, 20.5 |
 | COLUMN_NOT_EMPTY | 409 | 7.8 |
 | COLUMN_LIMIT_REACHED | 409 | 18.5 |
 | EMAIL_IN_USE | 409 | 4.9 |
@@ -473,7 +471,7 @@ CONFLICT is a category for HTTP 409 responses and SHALL NOT be emitted as an err
 | PERSISTENCE_ERROR | 500 | 11.6 |
 | PROFILE_NOT_AVAILABLE | 404 | 4.10–4.11 |
 | RATE_LIMITED | 429 | 1.11, 2.3, 2.9, 4.8, 6.15, 10.12, 12.10, 18.1 |
-| RESTORE_CONFLICT | 409 | 20.5–20.7 |
+| RESTORE_CONFLICT | 409 | 20.5 |
 | SEARCH_CURSOR_STALE | 409 | 12.2 |
 | VALIDATION_ERROR | 400 | 1.5, 2.9, 3.7, 4.7, 4.9, 5.2, 5.8, 6.1, 7.2, 7.4, 7.6, 8.2, 8.4, 10.2, 10.5, 11.2, 12.3, 12.5–12.6, 13.8, 16.5, 17.8, 17.10 |
 | VERSION_CONFLICT | 409 | 5.4, 8.10, 10.4 |
