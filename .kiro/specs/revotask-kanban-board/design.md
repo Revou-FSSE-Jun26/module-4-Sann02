@@ -175,6 +175,10 @@ filterOversight(cards: CardView[], f: OversightFilter, now: Date): CardView[];
 | `POST /auth/password-reset` and completion | Requests use generic 202/429 behavior and enqueue only for eligible verified accounts. Reset tokens expire after 30 minutes; completion enforces Requirement 1.2 and invalidates all active sessions. |
 | `POST /auth/login` `{email, password}` | Apply per-(normalized email, source IP) and per-IP throttles; unknown addresses and wrong passwords return INVALID_CREDENTIALS, while a correct password for an unverified account returns EMAIL_NOT_VERIFIED. Create a session only for a verified account and set a Secure, HttpOnly, SameSite cookie. |
 | `POST /auth/logout` | Revoke only the presented session and clear its cookie. |
+| `GET /me/sessions` | Authenticated User only; return that User's active sessions and activity timestamps. Read only; no row lock. |
+| `DELETE /me/sessions` | Authenticated User only; revoke all of that User's sessions atomically. Lock the User row, then that User's Session rows ordered by ID. |
+
+Both session endpoints return HTTP 401 AUTHENTICATION_REQUIRED without a valid session.
 
 The auth middleware hashes the presented cookie token, loads the session, rejects if missing, idle for 30 minutes, or older than the absolute 30-day lifetime, then updates `last_seen_at` for authenticated user actions and attaches `userId`. User actions are foreground user-initiated requests, including navigation reads and mutations; background refetches, SSE heartbeats, and unread-count polling do not extend idle expiry. `last_seen_at` is persisted at most once per minute per session. Login failures use the per-(normalized email, source IP) threshold of 5 per 15 minutes and per-IP threshold of 30 per 15 minutes; registration is limited to 10 per source IP per hour. Verification resend, reset, email-change, and other throttles follow the exact limits and generic-response rules in Requirements 1.11, 2.3, 2.9, 4.8, 6.15, 10.12, and 12.10.
 
@@ -197,6 +201,9 @@ Invitation throttling also enforces Requirement 6.15's global cap of 5 invitatio
 | `PUT /me/avatar` (multipart) | Accept PNG/JPEG up to 2,097,152 bytes, decode and re-encode, and limit dimensions to 1024 by 1024 pixels. The previous avatar is replaced only after the new one is stored. |
 | `PUT /me/password` `{current, new}` | Verify current, validate new, replace hash, delete all other sessions of the user in one transaction. |
 | `GET /users/:id` | Return display name and avatar only if the viewer shares a board with the target; otherwise a "profile not available" error (same error when the user does not exist). |
+| `DELETE /me` `{currentPassword}` | Account owner only; verify password, then run Requirement 21 erasure atomically. Lock the User row first, then every affected Board row in ascending Board ID order; recheck sole-administrator status after acquiring all locks. |
+
+`DELETE /me` returns HTTP 401 AUTHENTICATION_REQUIRED without a session, HTTP 403 INVALID_CURRENT_PASSWORD for a wrong password, and HTTP 409 LAST_ADMINISTRATOR if the locked state leaves any Board without an administrator.
 
 Email-change confirmation and destructive Confirmation_Token failures use the status/code contract in the Error Contract Appendix. The exact Confirmation_Token invalid/expired/reused status and code remain open.
 
@@ -219,6 +226,14 @@ Email-change confirmation and destructive Confirmation_Token failures use the st
 
 ### Restoration (R20)
 
+| Endpoint | Authorization | Locks | Errors |
+|---|---|---|---|
+| `GET /me/restorable-boards` | Authenticated User; return deleted Boards for which the caller remains a captured Restore_Authority within the window | None; read-only filter by Restore_Authority and restore window | 401 AUTHENTICATION_REQUIRED |
+| `POST /boards/:id/restore` | Captured Restore_Authority within the window | Captured User rows by ascending User ID, then Board row | 401 AUTHENTICATION_REQUIRED; 404 NOT_FOUND for unknown/ineligible/expired; 409 BOARD_RESTORE_UNAVAILABLE if no captured administrator can be restored |
+| `POST /columns/:id/restore` | Current Board_Administrator | Board row first, then read membership and role; restore the soft-deleted Column | 401 AUTHENTICATION_REQUIRED; 404 NOT_FOUND; 400 VALIDATION_ERROR for invalid replacement name; 409 RESTORE_CONFLICT for name collision without a usable replacement |
+| `POST /cards/:id/restore` | [OPEN: card restore authorization policy] | Board row first, then read membership and role; restore under the Board lock | 401 AUTHENTICATION_REQUIRED; 404 NOT_FOUND; 409 RESTORE_CONFLICT for inactive parent; 409 CARD_LIMIT_REACHED at cap |
+| `POST /comments/:id/restore` | [OPEN: comment restore authorization policy] | Board row first, then read membership and role; restore under the Board lock | 401 AUTHENTICATION_REQUIRED; 404 NOT_FOUND; 409 RESTORE_CONFLICT for inactive parent Card |
+
 `POST /boards/:id/restore` is the sole board-scoped authorization exception: a captured Restore_Authority may use it within the 30-day Restore_Window. Restore reinstates the deletion-time membership snapshot only for users below the 100-active-Board cap; at least one captured administrator must be reinstated or the operation returns 409 BOARD_RESTORE_UNAVAILABLE. Invitations revoked at deletion remain revoked. Erased users are absent from the membership snapshot and are never restored. If erasure removes every Restore_Authority entry, the Board cannot be restored and its content is purged at the end of the Restore_Window.
 
 Restore locks all eligible captured User rows in ascending User ID order, then the Board row, before checking caps or writing restoration state. A restore conflict leaves the resource unchanged and uses the errors specified in Requirement 20 and its appendix.
@@ -231,15 +246,15 @@ Erasure first locks the target User row, then locks every affected Board row in 
 
 ### Column_Service (R7)
 
-`POST /boards/:id/columns`, `PATCH /columns/:id` (rename), `POST /columns/:id/move` (target position), `DELETE /columns/:id?destinationColumnId=`. Name uniqueness is case-insensitive per board. Only administrators may reorder or delete columns. Deleting a non-empty column requires a valid destination on the same board that is not the column itself; cards are appended to the destination in original order. Deletion is soft and the Done designation is cleared when applicable.
+`POST /boards/:id/columns`, `PATCH /columns/:id` (rename), `POST /columns/:id/move` (target position), `DELETE /columns/:id?destinationColumnId=`, and `POST /columns/:id/restore`. Name uniqueness is case-insensitive per board. Only administrators may reorder, delete, or restore columns. Deleting a non-empty column requires a valid destination on the same board that is not the column itself; cards are appended to the destination in original order. Deletion is soft and the Done designation is cleared when applicable. Restore locks the Board row before checking the administrator role; a conflicting name may be replaced with a valid new name, and the restored Column is placed last without Done status.
 
 ### Card_Service (R8, R9, R16.6)
 
-`POST /columns/:id/cards`, `GET /cards/:id`, `PATCH /cards/:id` (title, description, date-only due date; absent fields unchanged; `dueDate: null` clears), `DELETE /cards/:id`, `POST /cards/:id/move` with destination column, before/after or start/end anchor, placement version, and Idempotency_Key. A card creator or administrator may delete it, including after the creator leaves and rejoins by the same User ID; deletion is soft for 30 days. Content version and placement version are separate. Stale content writes return 409. Moves update placement version and last-update time without changing content version. Every successful user-requested move, including within-column reorder, is logged; rejected moves do not mutate or log. Assignment is last-write-wins in transaction commit order. A timeout leaves the client in a syncing/unknown-outcome state until authoritative fetch or live event reconciliation.
+`POST /columns/:id/cards`, `GET /cards/:id`, `PATCH /cards/:id` (title, description, date-only due date; absent fields unchanged; `dueDate: null` clears), `DELETE /cards/:id`, `POST /cards/:id/move` with destination column, before/after or start/end anchor, placement version, and Idempotency_Key, and `POST /cards/:id/restore`. A card creator or administrator may delete it, including after the creator leaves and rejoins by the same User ID; deletion is soft for 30 days. Content version and placement version are separate. Stale content writes return 409. Moves update placement version and last-update time without changing content version. Every successful user-requested move, including within-column reorder, is logged; rejected moves do not mutate or log. Assignment is last-write-wins in transaction commit order. A timeout leaves the client in a syncing/unknown-outcome state until authoritative fetch or live event reconciliation. Card restoration uses the Board row lock, active original Column, end position with a newly generated Rank_Key, current Board membership for the assignee (otherwise clear it), and the Requirement 20.5 Done/Completion_Event rule.
 
 ### Comment_Service (R10)
 
-`POST /cards/:id/comments`, `GET /cards/:id/comments`, `PATCH /comments/:id`, `DELETE /comments/:id`. Text is validated as 1-2000 NFC-normalized Unicode code points and not whitespace-only. Edit is author-only; delete is author or board administrator. After store/edit, `extractMentionedUsers` produces only newly added, unambiguous mention recipients. Comment creation is limited to 30 per User per rolling minute.
+`POST /cards/:id/comments`, `GET /cards/:id/comments`, `PATCH /comments/:id`, `DELETE /comments/:id`, and `POST /comments/:id/restore`. Text is validated as 1-2000 NFC-normalized Unicode code points and not whitespace-only. Edit is author-only; delete is author or board administrator. After store/edit, `extractMentionedUsers` produces only newly added, unambiguous mention recipients. Comment creation is limited to 30 per User per rolling minute. Restore requires an active parent Card and locks its Board row before membership and role checks.
 
 ### Assignment_Service (R11, R16.4, R16.5)
 
@@ -249,7 +264,7 @@ Erasure first locks the target User row, then locks every affected Board row in 
 
 | Endpoint | Behavior |
 |---|---|
-| `GET /search?q=&boardId=&assignee=&columnId=&dueFrom=&dueTo=&cursor=` | Term 1-100 NFC-normalized Unicode code points, or empty with at least one filter; Unicode case-folded substring over title and description, restricted to boards the caller belongs to. Stable keyset cursor pages of at most 50; stale only for malformed cursors or query/filter mismatch. |
+| `GET /search?q=&boardId=&assignee=&columnId=&dueFrom=&dueTo=&overdue=&unassigned=&cursor=` | Term 1-100 NFC-normalized Unicode code points, or empty with at least one filter; Unicode case-folded substring over title and description, restricted to boards the caller belongs to. Supports the overdue and unassigned filters from Requirement 12.3. Stable keyset cursor pages of at most 50; stale only for malformed cursors or query/filter mismatch. |
 | `GET /me/tasks?status=&sort=dueDate&cursor=` | Cards assigned to the caller on boards they still belong to. Stable cursor pages of 50; status `overdue` or `due7`; other values give 400. |
 
 An empty term is accepted only when at least one filter is supplied (R12.5).
@@ -272,6 +287,7 @@ The browser opens one multiplexed SSE stream per tab, carrying authorized events
 |---|---|
 | `GET /boards/:id/oversight?assignee=&columnId=&overdue=&unassigned=` | Admin only. All cards with column, assignee or unassigned indicator, due date or empty indicator, last update. Assignee plus unassigned filter is a validation error. |
 | `GET /boards/:id/analytics?from=&to=` | Admin only. Active cards per column, unfinished assignments per current user, unassigned unfinished count, overdue count, and (with a range) immutable event counts. Date-only bounds use the board's IANA time zone and inclusive calendar dates mapped to a half-open UTC interval; invalid, missing or reversed ranges give 400. |
+| `GET /boards/:id/activity-counts/:userId?from=&to=` | Authenticated Board_User; `userId` must equal the caller for the own-count response. Read-only; no row lock. A Board_Member targeting another actor receives 403 FORBIDDEN. Date bounds follow Requirement 17.4; invalid/missing/reversed dates return 400 VALIDATION_ERROR. |
 
 Counts are computed with SQL aggregates using `LEFT JOIN` from columns and members so zero counts appear. Historical counts use immutable pseudonymous events, including cards created in Done, transitions into/out of Done, and Done-column migrations; each transition into Done counts once with the Done column ID captured at event time. Soft deletion does not erase historical event counts. Erasure behavior follows Requirement 21. Board_Members may request only their own activity counts under Requirement 17.12.
 

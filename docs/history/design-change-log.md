@@ -39,4 +39,13 @@
 - New `[OPEN]` items from F5 were subsequently resolved by user decision: Argon2id concurrency is capped at 4 with excess work queued; global invitation cap is 5 per normalized recipient per rolling 24 hours; `RESTORE_CONFLICT` is now in the requirements appendix.
 - Requirement conflicts: none for due-date instants. A search for “instant” found only the UTC Glossary definition; Requirements 12.3, 13.4, 13.5, and 17.3 use local date/Done semantics; 17.4's UTC interval is for timestamped analytics events.
 - Follow-up decisions closed the Stage 2 open items: Argon2id concurrency is set to 4 with excess work queued; the global invitation cap is 5 per normalized recipient per rolling 24 hours; RESTORE_CONFLICT was added to the requirements appendix.
-- The workspace has no `.git` directory, so the requested Stage 1 commit could not be created (`git rev-parse --show-toplevel` reports “not a git repository”).
+
+## Stage 3 — Endpoint contracts
+
+| Label | Change |
+|---|---|
+| E1 | Added session listing and revoke-all routes, self-service account erasure, restorable-board discovery and board/column/card/comment restore routes, own-activity counts, and overdue/unassigned search filters. Documented authorization, lock order, and error outcomes; left card/comment restore authorization open because the requirements do not decide it. |
+
+## Stage 3 review notes
+
+- Requirement conflicts: searching `requirements.md` for “instant” finds only the UTC Glossary entry. Requirements 12.3, 13.4, and 13.5 define due-date filters using local calendar dates; 17.3 defines overdue using `Completed_At` and `Board_Time_Zone`; 17.4 maps date-only analytics bounds to a half-open UTC interval for timestamped events. No due-date-instant conflict remains in those criteria.
