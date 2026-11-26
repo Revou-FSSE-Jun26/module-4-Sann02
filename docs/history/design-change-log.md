@@ -44,8 +44,18 @@
 
 | Label | Change |
 |---|---|
-| E1 | Added session listing and revoke-all routes, self-service account erasure, restorable-board discovery and board/column/card/comment restore routes, own-activity counts, and overdue/unassigned search filters. Documented authorization, lock order, and error outcomes; left card/comment restore authorization open because the requirements do not decide it. |
+| E1 | Added session listing and revoke-all routes, self-service account erasure, restricted restorable-board discovery, board/column/card/comment restore routes, caller-only activity counts, and overdue/unassigned search filters. Applied Requirement 20.6 restore authorization, lock order, and appendix errors. |
 
 ## Stage 3 review notes
 
 - Requirement conflicts: searching `requirements.md` for “instant” finds only the UTC Glossary entry. Requirements 12.3, 13.4, and 13.5 define due-date filters using local calendar dates; 17.3 defines overdue using `Completed_At` and `Board_Time_Zone`; 17.4 maps date-only analytics bounds to a half-open UTC interval for timestamped events. No due-date-instant conflict remains in those criteria.
+
+## Stage 4 — Stale text
+
+| Label | Change |
+|---|---|
+| T1 | Aligned stale properties, domain functions, TypeScript types, card-drop behavior, key decisions, scope, and delivery phases with rank-derived positions, date-only due dates, completion state, soft deletion, ID-based mentions, and the current requirements. Added Properties 63–66 for invitations, restoration, erasure, and idempotency. |
+
+## Stage 4 review notes
+
+- `requirements.md` contains no due-date-as-instant statements; its only “instant” match is the UTC Glossary definition for timestamped range boundaries. The Requirement conflicts section therefore contains no due-date entries.

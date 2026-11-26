@@ -2,7 +2,7 @@
 
 ## Overview
 
-RevoTask is a Trello-like kanban web application. This design covers registration and sessions, board-level roles, boards, invitations, columns, cards, drag-and-drop movement, comments, assignment, search, My Tasks, notifications, an activity log, administrator oversight and analytics, restoration (Requirement 20), account erasure (Requirement 21), and platform concerns (Requirements 1-19).
+RevoTask is a Trello-like kanban web application. This design covers registration and sessions, board-level roles, boards, invitations, columns, cards, drag-and-drop movement, comments, assignment, search, My Tasks, notifications, an activity log, administrator oversight and analytics, restoration, account erasure, and platform concerns (Requirements 1-21).
 
 ### Technology choices
 
@@ -29,10 +29,16 @@ The first release runs a single API instance. PostgreSQL is the source of truth 
 2. **One authorization gate.** Every board-scoped request passes through a single `authorizeBoardAccess(userId, boardId, requiredRole)` function. Non-members receive the same not-found response as an absent board/resource (R3.2, R5.9). Roles are read from the database on every request, so a role change applies to the next request (R3.6, R6.6).
 3. **Transactional side effects.** Activity_Log and completion events are written in the same transaction as their domain mutation. Notification outbox rows also commit atomically; notification creation and delivery run asynchronously with retry and cannot fail the originating action. SSE push happens after commit and rechecks membership.
 4. **Mutations serialize per board.** Every mutating board request locks its Board row first; all board changes, including card and column ordering, then run in a serial order per Board (R9.6).
-5. **Positions are derived from rank keys.** Rank_Keys are stored and exposed as zero-based positions; rebalancing occurs atomically with a reorder.
-6. **Anti-enumeration and rate limiting.** Login returns one generic error for unknown email and wrong password. Failed attempts are rate-limited using both normalized account identifier and source IP, without creating a simple account-lockout denial of service (R2.2, R2.3).
-7. **Explicit completion state.** Completion is stored on a `Done_Column` flag, not inferred from the last column position. Overdue and completed analytics use that stable flag (R17).
+5. **Positions are derived from rank keys.** Rank_Keys are stored and API responses expose zero-based positions derived from ascending rank order; rebalancing occurs atomically with a reorder.
+6. **Anti-enumeration and rate limiting.** Login returns one generic error for unknown email and wrong password. Failed attempts are rate-limited in per-(normalized email, source IP) and per-IP buckets keyed by hashes, without creating a simple account-lockout denial of service (R2.2, R2.3).
+7. **Explicit completion state.** Completion is defined by the `Done_Column` flag and `Completed_At`, not column position. Overdue status uses the date-only due date in the Board_Time_Zone and a null `Completed_At` (R17).
 8. **Atomic invariants.** Last-administrator checks and assignee/member invariants are enforced under transaction locks; multi-User locks are acquired by ascending immutable User ID, followed by Board locks by ascending Board ID; concurrent updates use version/ETag preconditions.
+
+### Delivery phases
+
+- **Phase 1:** Authentication, boards, membership, columns, cards, moves, comments, assignment, search, and My Tasks.
+- **Phase 2:** Notifications and realtime delivery, activity log, administrator oversight, and analytics.
+- **Phase 3:** Soft deletion and restoration, account erasure, and security hardening.
 
 ## Architecture
 
@@ -112,10 +118,10 @@ sequenceDiagram
     alt accepted
         API-->>UI: new positions
         UI->>UI: reconcile with server state
-    else rejected or timeout
+    else rejected
         UI->>UI: restore original column and position
         UI->>U: show returned error code
-    else no response within 10 seconds
+    else no response within 10 seconds (outcome unknown)
         UI->>U: show "Outcome unknown; syncing"
         UI->>UI: reconcile with authoritative state
     end
@@ -139,8 +145,8 @@ validateBoundedText(value: string, min: number, max: number, opts?: { rejectBlan
 moveInList<T>(items: T[], from: number, to: number): T[];     // reorder inside one list
 removeAt<T>(items: T[], index: number): T[];
 insertAt<T>(items: T[], index: number, item: T): T[];
-renumber<T extends { position: number }>(items: T[]): T[];     // contiguous 0..n-1, order preserved
-moveCard(board: BoardState, cardId: Id, destColumnId: Id, targetPos: number): Result<BoardState, MoveError>;
+derivePositions<T>(items: T[]): Array<T & { position: number }>; // dense zero-based positions derived from rank order
+moveCard(board: BoardState, cardId: Id, destColumnId: Id, anchor: MoveAnchor, actorId: Id, now: Date): Result<MoveResult, MoveError>;
 deleteColumnWithMigration(board: BoardState, colId: Id, destColId?: Id): Result<BoardState, ColumnError>;
 
 // Roles (R3, R6)
@@ -149,13 +155,13 @@ applyRoleChange(members: Member[], target: Id, newRole: string): Result<Member[]
 applyRemoval(members: Member[], target: Id): Result<Member[], RoleError>;
 
 // Search and tasks (R12, R13)
-searchCards(cards: CardView[], q: SearchQuery, now: Date): CardView[];
+searchCards(cards: CardView[], q: SearchQuery, boardLocalDateById: ReadonlyMap<Id, LocalDate>): CardView[];
 sortMyTasks(tasks: TaskView[]): TaskView[];
-filterMyTasks(tasks: TaskView[], status: 'overdue' | 'due7' | undefined, now: Date): TaskView[];
+filterMyTasks(tasks: TaskView[], status: 'overdue' | 'due7' | undefined, boardLocalDateById: ReadonlyMap<Id, LocalDate>): TaskView[];
 paginate<T>(items: T[], cursor: SearchCursor | undefined, pageSize: 50): CursorPage<T>;
 
 // Mentions (R10.9, R10.10)
-extractMentionedUsers(text: string, boardUsers: BoardUser[], actorId: Id): Id[]; // deduplicated
+extractMentionedUsers(selectedUserIds: Id[], boardUsers: BoardUser[], actorId: Id): Id[]; // validate picker IDs, deduplicate, exclude actor
 
 // Notifications (R14.1, R14.2)
 notificationRecipients(event: DomainEvent, boardState: BoardState): Id[];       // excludes actor, deduplicated
@@ -175,8 +181,8 @@ filterOversight(cards: CardView[], f: OversightFilter, now: Date): CardView[];
 | `POST /auth/password-reset` and completion | Requests use generic 202/429 behavior and enqueue only for eligible verified accounts. Reset tokens expire after 30 minutes; completion enforces Requirement 1.2 and invalidates all active sessions. |
 | `POST /auth/login` `{email, password}` | Apply per-(normalized email, source IP) and per-IP throttles; unknown addresses and wrong passwords return INVALID_CREDENTIALS, while a correct password for an unverified account returns EMAIL_NOT_VERIFIED. Create a session only for a verified account and set a Secure, HttpOnly, SameSite cookie. |
 | `POST /auth/logout` | Revoke only the presented session and clear its cookie. |
-| `GET /me/sessions` | Authenticated User only; return that User's active sessions and activity timestamps. Read only; no row lock. |
-| `DELETE /me/sessions` | Authenticated User only; revoke all of that User's sessions atomically. Lock the User row, then that User's Session rows ordered by ID. |
+| `GET /me/sessions` | Authenticated User; read only, no row lock; return only their active sessions and activity timestamps; 401 AUTHENTICATION_REQUIRED. |
+| `DELETE /me/sessions` | Authenticated User; lock the User row, then that User's Session rows ordered by ID; revoke all sessions atomically and require fresh login; 401 AUTHENTICATION_REQUIRED. |
 
 Both session endpoints return HTTP 401 AUTHENTICATION_REQUIRED without a valid session.
 
@@ -201,7 +207,7 @@ Invitation throttling also enforces Requirement 6.15's global cap of 5 invitatio
 | `PUT /me/avatar` (multipart) | Accept PNG/JPEG up to 2,097,152 bytes, decode and re-encode, and limit dimensions to 1024 by 1024 pixels. The previous avatar is replaced only after the new one is stored. |
 | `PUT /me/password` `{current, new}` | Verify current, validate new, replace hash, delete all other sessions of the user in one transaction. |
 | `GET /users/:id` | Return display name and avatar only if the viewer shares a board with the target; otherwise a "profile not available" error (same error when the user does not exist). |
-| `DELETE /me` `{currentPassword}` | Account owner only; verify password, then run Requirement 21 erasure atomically. Lock the User row first, then every affected Board row in ascending Board ID order; recheck sole-administrator status after acquiring all locks. |
+| `DELETE /me` `{currentPassword}` | Authenticated account owner with password re-entry; lock the User row, then all affected Board rows in ascending Board ID order; recheck sole-administrator status after locking. Atomically apply Requirement 21; 401 AUTHENTICATION_REQUIRED, 403 INVALID_CURRENT_PASSWORD, or 409 LAST_ADMINISTRATOR. |
 
 `DELETE /me` returns HTTP 401 AUTHENTICATION_REQUIRED without a session, HTTP 403 INVALID_CURRENT_PASSWORD for a wrong password, and HTTP 409 LAST_ADMINISTRATOR if the locked state leaves any Board without an administrator.
 
@@ -228,13 +234,13 @@ Email-change confirmation and destructive Confirmation_Token failures use the st
 
 | Endpoint | Authorization | Locks | Errors |
 |---|---|---|---|
-| `GET /me/restorable-boards` | Authenticated User; return deleted Boards for which the caller remains a captured Restore_Authority within the window | None; read-only filter by Restore_Authority and restore window | 401 AUTHENTICATION_REQUIRED |
+| `GET /me/restorable-boards` | Authenticated captured Restore_Authority, even without current Board membership; return only Board name and deletion date for eligible deleted Boards | None; read-only filter by Restore_Authority and restore window | 401 AUTHENTICATION_REQUIRED |
 | `POST /boards/:id/restore` | Captured Restore_Authority within the window | Captured User rows by ascending User ID, then Board row | 401 AUTHENTICATION_REQUIRED; 404 NOT_FOUND for unknown/ineligible/expired; 409 BOARD_RESTORE_UNAVAILABLE if no captured administrator can be restored |
 | `POST /columns/:id/restore` | Current Board_Administrator | Board row first, then read membership and role; restore the soft-deleted Column | 401 AUTHENTICATION_REQUIRED; 404 NOT_FOUND; 400 VALIDATION_ERROR for invalid replacement name; 409 RESTORE_CONFLICT for name collision without a usable replacement |
-| `POST /cards/:id/restore` | [OPEN: card restore authorization policy] | Board row first, then read membership and role; restore under the Board lock | 401 AUTHENTICATION_REQUIRED; 404 NOT_FOUND; 409 RESTORE_CONFLICT for inactive parent; 409 CARD_LIMIT_REACHED at cap |
-| `POST /comments/:id/restore` | [OPEN: comment restore authorization policy] | Board row first, then read membership and role; restore under the Board lock | 401 AUTHENTICATION_REQUIRED; 404 NOT_FOUND; 409 RESTORE_CONFLICT for inactive parent Card |
+| `POST /cards/:id/restore` | Current Board_Administrator or the Card creator while a Board_User | Board row first, then read membership and role; restore under the Board lock | 401 AUTHENTICATION_REQUIRED; 404 NOT_FOUND for unauthorized/nonexistent/inaccessible Card; 409 RESTORE_CONFLICT for inactive parent; 409 CARD_LIMIT_REACHED at cap |
+| `POST /comments/:id/restore` | Current Board_Administrator or the Comment author while a Board_User | Board row first, then read membership and role; restore under the Board lock | 401 AUTHENTICATION_REQUIRED; 404 NOT_FOUND for unauthorized/nonexistent/inaccessible Comment; 409 RESTORE_CONFLICT for inactive parent Card |
 
-`POST /boards/:id/restore` is the sole board-scoped authorization exception: a captured Restore_Authority may use it within the 30-day Restore_Window. Restore reinstates the deletion-time membership snapshot only for users below the 100-active-Board cap; at least one captured administrator must be reinstated or the operation returns 409 BOARD_RESTORE_UNAVAILABLE. Invitations revoked at deletion remain revoked. Erased users are absent from the membership snapshot and are never restored. If erasure removes every Restore_Authority entry, the Board cannot be restored and its content is purged at the end of the Restore_Window.
+`POST /boards/:id/restore` is the sole board-scoped authorization exception for restoring a deleted Board; `GET /me/restorable-boards` is the only discovery response for captured Restore_Authorities and reveals only Board name and deletion date. A captured Restore_Authority may restore within the 30-day Restore_Window. Restore reinstates the deletion-time membership snapshot only for users below the 100-active-Board cap; at least one captured administrator must be reinstated or the operation returns 409 BOARD_RESTORE_UNAVAILABLE. Invitations revoked at deletion remain revoked. Erased users are absent from the membership snapshot and are never restored. If erasure removes every Restore_Authority entry, the Board cannot be restored and its content is purged at the end of the Restore_Window.
 
 Restore locks all eligible captured User rows in ascending User ID order, then the Board row, before checking caps or writing restoration state. A restore conflict leaves the resource unchanged and uses the errors specified in Requirement 20 and its appendix.
 
@@ -264,7 +270,7 @@ Erasure first locks the target User row, then locks every affected Board row in 
 
 | Endpoint | Behavior |
 |---|---|
-| `GET /search?q=&boardId=&assignee=&columnId=&dueFrom=&dueTo=&overdue=&unassigned=&cursor=` | Term 1-100 NFC-normalized Unicode code points, or empty with at least one filter; Unicode case-folded substring over title and description, restricted to boards the caller belongs to. Supports the overdue and unassigned filters from Requirement 12.3. Stable keyset cursor pages of at most 50; stale only for malformed cursors or query/filter mismatch. |
+| `GET /search?q=&boardId=&assignee=&columnId=&dueFrom=&dueTo=&overdue=&unassigned=&cursor=` | Authenticated User; no row locks. A board filter is authorized by current Board_User membership. Term 1-100 NFC-normalized Unicode code points, or empty with at least one filter; due-date bounds are inclusive Board-local dates, and overdue/unassigned use Requirement 12.3. Stable keyset cursor pages of at most 50. Errors: 401 AUTHENTICATION_REQUIRED, 400 VALIDATION_ERROR (including assignee plus unassigned), 404 NOT_FOUND for an inaccessible Board, 409 SEARCH_CURSOR_STALE, and 429 RATE_LIMITED. |
 | `GET /me/tasks?status=&sort=dueDate&cursor=` | Cards assigned to the caller on boards they still belong to. Stable cursor pages of 50; status `overdue` or `due7`; other values give 400. |
 
 An empty term is accepted only when at least one filter is supplied (R12.5).
@@ -287,9 +293,9 @@ The browser opens one multiplexed SSE stream per tab, carrying authorized events
 |---|---|
 | `GET /boards/:id/oversight?assignee=&columnId=&overdue=&unassigned=` | Admin only. All cards with column, assignee or unassigned indicator, due date or empty indicator, last update. Assignee plus unassigned filter is a validation error. |
 | `GET /boards/:id/analytics?from=&to=` | Admin only. Active cards per column, unfinished assignments per current user, unassigned unfinished count, overdue count, and (with a range) immutable event counts. Date-only bounds use the board's IANA time zone and inclusive calendar dates mapped to a half-open UTC interval; invalid, missing or reversed ranges give 400. |
-| `GET /boards/:id/activity-counts/:userId?from=&to=` | Authenticated Board_User; `userId` must equal the caller for the own-count response. Read-only; no row lock. A Board_Member targeting another actor receives 403 FORBIDDEN. Date bounds follow Requirement 17.4; invalid/missing/reversed dates return 400 VALIDATION_ERROR. |
+| `GET /boards/:id/activity-counts?from=&to=` | Authenticated Board_User; actor is always derived from the session and there is no actor-ID parameter. Read-only; no row lock. Returns only the caller's counts; 401 AUTHENTICATION_REQUIRED, 404 NOT_FOUND for a non-member, 403 FORBIDDEN if a request attempts to select another actor, and 400 VALIDATION_ERROR for missing, invalid, or reversed date bounds. |
 
-Counts are computed with SQL aggregates using `LEFT JOIN` from columns and members so zero counts appear. Historical counts use immutable pseudonymous events, including cards created in Done, transitions into/out of Done, and Done-column migrations; each transition into Done counts once with the Done column ID captured at event time. Soft deletion does not erase historical event counts. Erasure behavior follows Requirement 21. Board_Members may request only their own activity counts under Requirement 17.12.
+Counts are computed with SQL aggregates using `LEFT JOIN` from columns and members so zero counts appear. Historical counts use immutable pseudonymous events, including cards created in Done, transitions into/out of Done, and Done-column migrations; each transition into Done counts once with the Done column ID captured at event time. Soft deletion does not erase historical event counts. Erasure behavior follows Requirement 21. Board_Members may request only their own activity counts under Requirement 17.12; the endpoint has no actor-ID parameter.
 
 ### Frontend components
 
@@ -478,11 +484,21 @@ Rank keys provide stable ordering; API positions are derived by rank. A rebalanc
 
 ```ts
 type Role = 'member' | 'administrator';
+type LocalDate = string; // YYYY-MM-DD calendar date; no time-zone offset is stored
+type MoveAnchor = { kind: 'start' | 'end' } | { kind: 'before' | 'after'; cardId: Id };
+interface MoveResult { board: BoardState; completionEvents: CompletionEvent[] }
+interface CompletionEvent { boardId: Id; cardId: Id; columnId: Id; actorId: Id | null; occurredAt: Date }
 interface Member { userId: Id; role: Role; joinedAt: Date }
-interface Card { id: Id; columnId: Id; title: string; description: string; dueDate: Date | null;
-                 assigneeId: Id | null; position: number; creatorId: Id; createdAt: Date; updatedAt: Date }
-interface Column { id: Id; name: string; position: number; cards: Card[] }
-interface BoardState { id: Id; columns: Column[]; members: Member[] }
+interface Card { id: Id; columnId: Id; rankKey: string; title: string; description: string; dueDate: LocalDate | null;
+                 assigneeId: Id | null; creatorId: Id | null; creatorPseudonym: string | null;
+                 contentVersion: number; placementVersion: number; completedAt: Date | null;
+                 deletedAt: Date | null; createdAt: Date; updatedAt: Date }
+interface Column { id: Id; name: string; rankKey: string; isDone: boolean; deletedAt: Date | null; cards: Card[] }
+interface Comment { id: Id; cardId: Id; authorId: Id | null; authorPseudonym: string | null;
+                   text: string; version: number; deletedAt: Date | null; createdAt: Date; updatedAt: Date }
+interface BoardState { id: Id; timeZone: string; deletedAt: Date | null; columns: Column[]; members: Member[] }
+type CardView = Card & { position: number };
+type ColumnView = Column & { position: number };
 type Result<T, E> = { ok: true; value: T } | { ok: false; error: E };
 ```
 
@@ -490,7 +506,7 @@ type Result<T, E> = { ok: true; value: T } | { ok: false; error: E };
 
 *A property is a characteristic or behavior that should hold true across all valid executions of a system—essentially, a formal statement about what the system should do. Properties serve as the bridge between human-readable specifications and machine-verifiable correctness guarantees.*
 
-The domain core (`validate*`, `moveInList`/`removeAt`/`insertAt`/`renumber`, `moveCard`, `deleteColumnWithMigration`, `canPerform`/`applyRoleChange`/`applyRemoval`, `searchCards`/`sortMyTasks`/`filterMyTasks`/`paginate`, `extractMentionedUsers`, `notificationRecipients`, `computeAnalytics`/`overdueCards`/`filterOversight`) is pure and is the target of the properties below. Service-level properties use an in-memory model of the relevant tables (model-based testing) so that transactional invariants can be checked without a live database.
+The domain core (`validate*`, `moveInList`/`removeAt`/`insertAt`/`derivePositions`, `moveCard`, `deleteColumnWithMigration`, `canPerform`/`applyRoleChange`/`applyRemoval`, `searchCards`/`sortMyTasks`/`filterMyTasks`/`paginate`, `extractMentionedUsers`, `notificationRecipients`, `computeAnalytics`/`overdueCards`/`filterOversight`) is pure and is the target of the properties below. Service-level properties use an in-memory model of the relevant tables (model-based testing) so that transactional invariants can be checked without a live database.
 
 ### Property 1: Password validation matches the defined rule
 For any string, `validatePassword` accepts it if and only if its length is between 8 and 128 Unicode code points and it does not appear in the breached-password blocklist.
@@ -525,7 +541,7 @@ For any user with N active sessions, invalidating one session leaves exactly N-1
 **Validates: Requirements 2.5**
 
 ### Property 9: Session validity is a pure function of time
-For any session with a given `createdAt` and `lastSeenAt`, and any `now`, the session is valid if and only if `now - lastSeenAt < 30min` and `now - createdAt < 30days`; a heartbeat-only touch that updates nothing but a dedicated heartbeat timestamp never changes this result.
+For any session with a given `createdAt` and `lastSeenAt`, and any `now`, the session is valid if and only if `now - lastSeenAt < 30 minutes` and `now - createdAt < 30 days`. SSE heartbeats do not update `lastSeenAt`, so heartbeats alone never extend validity.
 **Validates: Requirements 2.6**
 
 ### Property 10: Password-reset tokens are single-use and time-boxed
@@ -609,15 +625,15 @@ For any column, deletion is permitted only to an administrator. If empty, the co
 **Validates: Requirements 7.7, 7.8, 7.9, 7.10**
 
 ### Property 30: Card creation and partial update preserve untouched fields
-For any valid title, a created card has that title, empty description, no due date, no assignee, and position equal to the column's previous card count; for any card and any valid subset of {title, description, dueDate}, updating with that subset changes exactly the submitted fields, bumps `updatedAt`, and leaves every other field byte-for-byte equal to its prior value. For any invalid subset (bad title/description length, invalid due date), the update is rejected and the card is entirely unchanged.
+For any valid title, a created card has that title, empty description, no due date, no assignee, and a new last Rank_Key whose derived zero-based Position equals the number of previously active Cards in its Column. For any card and any valid subset of {title, description, dueDate}, updating with that subset changes exactly the submitted fields, bumps content_version and updated_at, and leaves every other field byte-for-byte equal to its prior value. For any invalid subset (bad title/description length, invalid date-only due date), the update is rejected and the Card is entirely unchanged.
 **Validates: Requirements 8.1, 8.2, 8.3, 8.4**
 
 ### Property 31: Due-date clearing and date-only parsing are exact
-For any card, clearing its due date results in `dueDate === null` and a bumped `updatedAt`. For any calendar date string with no time component, parsing it as a due date yields exactly 00:00 UTC of that date.
-**Validates: Requirements 8.5**
+For any card, clearing its due date results in `dueDate === null` and a bumped content version and updated_at. A valid due-date string parses and persists as the same LocalDate/SQL date without conversion to a UTC instant; changing the Board_Time_Zone preserves that local calendar date.
+**Validates: Requirements 5.6, 8.3, 8.5**
 
-### Property 32: Card deletion renumbers the column and respects authorization
-For any column and any card in it, deletion by the card's creator or by a board administrator removes the card and its comments and renumbers the remaining cards of that column to {0, ..., N-2} while preserving their relative order; deletion attempted by a member who is neither the creator nor an administrator is rejected with an authorization error and the card is unchanged.
+### Property 32: Card soft deletion preserves rank order and respects authorization
+For any active Card, deletion by its creator or a Board_Administrator soft-deletes the Card and its Comments. Active Cards retain their Rank_Key order, and their dense zero-based Positions are derived from the remaining active Cards without rewriting stored ranks. Deletion by another member is rejected with an authorization error and leaves the Card and Comments unchanged.
 **Validates: Requirements 8.6, 8.9, 16.6**
 
 ### Property 33: Card reads return comments oldest-to-newest
@@ -677,7 +693,7 @@ For any result set paginated by `paginate`, every returned page has length ≤ 5
 **Validates: Requirements 12.8, 13.2, 16.1**
 
 ### Property 47: My Tasks returns exactly the caller's current assignments, correctly sorted and filtered
-For any set of boards, memberships, and cards, My Tasks for a user returns exactly the cards assigned to that user on boards where the user is currently a member — immediately excluding a board's cards once the user is removed from it. Sorting by due date places all cards without a due date after all cards with one, orders cards with a due date ascending, and breaks ties (including the no-due-date group) by ascending title then id. Filtering by `overdue` returns exactly the unfinished cards with due date earlier than `now`; filtering by `due7` returns exactly the cards with due date in `[now, now+7d]` inclusive.
+For any set of Boards, memberships, and active Cards, My Tasks for a User returns exactly the Cards assigned to that User on Boards where the User is currently a member, excluding a Board's Cards as soon as the User is removed. Sorting by due date places Cards without a due date last, orders due dates ascending, and breaks ties (including the no-due-date group) by ascending title then ID. For each Board, `overdue` returns unfinished Cards whose date-only due date is earlier than the current local calendar date in that Board_Time_Zone, becoming overdue at local midnight at the start of the following calendar day. `due7` returns unfinished Cards whose due date is from the current local calendar date through the local date seven calendar days later, inclusive.
 **Validates: Requirements 13.1, 13.3, 13.4, 13.5, 13.6**
 
 ### Property 48: Invalid My Tasks status filters are rejected
@@ -717,11 +733,11 @@ For any board and any combination of oversight filters (assignee, column, overdu
 **Validates: Requirements 16.2, 16.3**
 
 ### Property 57: Per-column and per-user analytics counts are exhaustive and cross-check
-For any board state, `computeAnalytics` returns a count for every column (including 0 for empty columns) and every current board user (including 0 for users with no assigned cards) plus an unassigned count, such that the sum of per-column counts equals the board's total card count, and the sum of per-user assigned counts plus the unassigned count also equals the total card count.
+For any Board state, `computeAnalytics` returns active-Card counts for every Column, including zero, whose sum equals the total active Cards. It also returns unfinished assigned-Card counts for every current Board_User, including zero, and the unfinished unassigned count; the sum of those assigned and unassigned counts equals the total active unfinished Cards.
 **Validates: Requirements 17.1, 17.2, 17.6**
 
 ### Property 58: Overdue count matches the pure overdue predicate
-For any board state and `now`, the analytics overdue count equals the number of cards for which `overdueCards` returns true (due date earlier than `now` and not in the Done_Column), including 0 when none qualify.
+For any Board state and its current local calendar date, the analytics overdue count equals the number of active Cards for which `overdueCards` returns true: the date-only due date is earlier than that local date (overdue beginning at 00:00 local time the following day) and Completed_At is null. The count is zero when no Cards qualify.
 **Validates: Requirements 17.3**
 
 ### Property 59: Date-range analytics counts match the half-open interval exactly
@@ -739,6 +755,22 @@ For any user at exactly 100 active Boards, any Board at exactly 50 Columns or 10
 ### Property 62: At most one Done_Column per board, administrator-only
 For any board, setting a column as the Done_Column unsets it from any previously designated column such that at most one column has `isDone = true` at any time; a member attempting to change or clear the Done_Column is rejected with an authorization error and the board's Done_Column assignment is unchanged.
 **Validates: Requirements 18.8**
+
+### Property 63: Invitation limits are atomic and independent of registration status
+For any normalized email address, invitation creation respects the per-administrator, per-Board/address, and cross-Board rolling limits in Requirement 6.15. A request exceeding any limit returns HTTP 429 RATE_LIMITED and creates no Invitation. The global per-address limit applies identically whether the address is registered or not; generic invitation responses do not reveal registration status.
+**Validates: Requirements 6.1, 6.4, 6.5, 6.13–6.15**
+
+### Property 64: Restoration enforces authority, capacity, and atomic conflict outcomes
+For any soft-deleted Board, Column, Card, or Comment within the Restore_Window, restoration succeeds only for the eligible actor defined by Requirement 20. Board restoration reinstates only eligible snapshot members below Board_Cap and requires at least one administrator. Column/Card/Comment restore obeys Requirement 20.5 conflict, capacity, rank, assignee, parent, and completion-event rules, and Requirement 20.6 authorization and visibility. A rejected restore leaves the resource and related records unchanged; unauthorized actors receive 404 NOT_FOUND.
+**Validates: Requirements 18.5, 20.1–20.6**
+
+### Property 65: Account erasure preserves board-scoped pseudonymization and administrator invariants
+For any User erasure request, a sole-Board_Administrator request returns HTTP 409 LAST_ADMINISTRATOR and leaves all state unchanged. An accepted erasure atomically revokes sessions, memberships, assignments, and invitations; removes identifying profile/avatar data; excludes the User from restoration snapshots; and rewrites retained identity references to fresh per-Board pseudonyms without a retained mapping or changes to event semantics. The normalized email is not reusable until erasure completes.
+**Validates: Requirements 21.1–21.5**
+
+### Property 66: Idempotency serializes concurrent duplicate mutations
+For any covered mutation, concurrent requests with the same User, endpoint, Idempotency_Key, and canonical payload commit at most one mutation and return the same stored result. A different payload with that key returns HTTP 409 IDEMPOTENCY_KEY_REUSED. The claim and mutation commit or roll back together, and the status/resource-ID result is retained for 24 hours without user content.
+**Validates: Requirements 9.10, 18.17**
 
 **Property consolidation notes:**
 
@@ -820,4 +852,4 @@ A small set of acceptance criteria describe infrastructure, operations, or subje
 
 ## Requirement conflicts
 
-No due-date-instant conflicts were found. Searching `requirements.md` for “instant” finds only the Glossary definition of UTC, which distinguishes timestamped range boundaries from date-only due dates. Requirement 12.3 explicitly compares date-only bounds with stored local calendar dates; Requirements 13.4 and 13.5 refer to the Search_Filter's local-date rules; Requirement 17.3 uses Completed_At and Board_Time_Zone for the overdue predicate. Requirement 17.4 uses date-only analytics bounds to form a half-open UTC interval for timestamped events, not for due dates.
+No due-date-instant conflicts were found. Due dates are date-only values interpreted as Board-local calendar dates; UTC intervals apply to timestamped analytics events.
