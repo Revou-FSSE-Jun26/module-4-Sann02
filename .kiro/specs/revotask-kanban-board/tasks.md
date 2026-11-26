@@ -12,9 +12,10 @@ Implementation in TypeScript: Node.js 20 + Express + PostgreSQL 16 backend, Reac
     - Configure `vitest` with a default `numRuns` of 100 for fast-check
     - _Requirements: 18.1_
 
-  - [ ] 1.2 Create PostgreSQL migrations for the full schema
-    - Tables: users, sessions, login_attempts, boards, board_members, invitations, columns (with `is_done`, partial unique index on `board_id WHERE is_done`), cards (with `version`), comments, notifications, activity_log, idempotency keys, password reset tokens, notification preferences
-    - Unique constraints on column and card `rank_key` in their ordering scope; `pg_trgm` GIN indexes; other indexes from the design
+  - [ ] 1.2 Create PostgreSQL migrations for Phase 1 tables only
+    - Tables: users, sessions, single_use_tokens, email_queue, rate_limit_events, boards, board_members, columns (with `is_done`), cards, comments, idempotency_results, and activity_log
+    - Add Phase 1 indexes only: active-row uniqueness for column names and rank keys, the Done_Column partial unique index, card rank keys and active-row indexes, board/member and user lookup indexes, session/token/email-queue/rate-limit lookups, comment ordering, activity-log ordering and pseudonymization lookups, trigram GIN indexes for searchable text, and the idempotency primary key; defer indexes that depend on later-phase tables
+    - Phase 1 has no foreign key to a later-phase table. `cards.creator_id`, `comments.author_id`, and `activity_log.actor_id`/`target_id` intentionally have no user foreign key so identity references can be pseudonymized; `activity_log.board_id` also has no foreign key so retained events are independent of Board deletion.
     - Restrict the API database role to INSERT/SELECT on `activity_log`
     - _Requirements: 3.1, 5.5, 7.5, 8.10, 9.10, 15.5, 12.9, 18.8_
 
@@ -453,6 +454,18 @@ Build and verify registration, login, board creation, card creation, and card mo
 
 - [ ] 19. Final checkpoint - Ensure all tests pass
   - Ensure all tests pass, ask the user if questions arise.
+
+## Phase 2 schema migrations
+
+- [ ] 20. Create Phase 2 migrations
+  - Add `notifications`, `transactional_outbox`, `board_events`, `completion_events`, and `invitations`, with their phase-specific foreign keys, constraints, and indexes.
+  - Keep these tables and indexes out of the Phase 1 migration.
+
+## Phase 3 schema migrations
+
+- [ ] 21. Create Phase 3 migrations
+  - Add `board_delete_snapshots`, `restore_memberships`, `restore_authority`, `erasure_requests`, and `erasure_identity_inventory`, with their phase-specific foreign keys, constraints, and indexes.
+  - Keep these tables and indexes out of the Phase 1 migration.
 
 ## Notes
 
