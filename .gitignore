@@ -8,5 +8,6 @@ coverage/
 *.log
 uploads/
 server/uploads/
+dev-mail/
 *.pem
 *.key

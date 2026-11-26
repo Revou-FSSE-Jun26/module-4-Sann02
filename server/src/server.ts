@@ -1,5 +1,8 @@
 import { config } from 'dotenv';
 import { randomBytes, createHash, createHmac, timingSafeEqual } from 'node:crypto';
+import { mkdir, writeFile } from 'node:fs/promises';
+import { fileURLToPath } from 'node:url';
+import path from 'node:path';
 import argon2 from 'argon2';
 import cookieParser from 'cookie-parser';
 import express, { type NextFunction, type Request, type Response } from 'express';
@@ -119,8 +122,13 @@ app.post('/auth/register', asyncRoute(async (req, res) => {
   if (queuedId && !isProduction && process.env.DEV_MAILER === 'console') {
     const queued=await sql<{id:string}>`SELECT q.id FROM email_queue q JOIN single_use_tokens t ON t.id=q.token_id WHERE q.id=${queuedId} AND q.sent_at IS NULL AND q.next_attempt_at<=now() AND t.expires_at>now()`.execute(db);
     if(queued.rows[0]){
-      // The local-only development mail sink is separate from application/security logs.
-      process.stdout.write(`[dev-mailer] Verification URL: ${frontendOrigin}/verify?token=${rawToken}\n`);
+      const mailDir=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'../../dev-mail');
+      await mkdir(mailDir,{recursive:true});
+      await writeFile(path.join(mailDir,`${queuedId}.txt`),
+        `To: ${email}\nSubject: Verify your RevoTask email\n\nOpen this link to verify your account:\n${frontendOrigin}/verify?token=${rawToken}\n`,
+        {encoding:'utf8',mode:0o600,flag:'wx'});
+      const recipientHash=createHash('sha256').update(email).digest('hex');
+      process.stdout.write(`[dev-mailer] recipient_sha256=${recipientHash} token_prefix=${rawToken.slice(0,6)}\n`);
       await sql`UPDATE email_queue SET sent_at=now(),attempts=attempts+1 WHERE id=${queuedId}`.execute(db);
     }
   }
