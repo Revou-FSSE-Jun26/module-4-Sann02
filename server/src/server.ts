@@ -9,6 +9,7 @@ import express, { type NextFunction, type Request, type Response } from 'express
 import { z } from 'zod';
 import { db, pool, sql } from './db.js';
 import { rankBetween, rebalanceRankKeys } from './domain/rank.js';
+import { createConcurrencyLimiter } from './services/argon2-limiter.js';
 import { leaveBoard, MembershipError } from './services/membership.js';
 
 config({ path: process.env.ENV_FILE ?? '../.env' });
@@ -30,7 +31,8 @@ const isProduction = process.env.NODE_ENV === 'production';
 const cookieName = isProduction ? '__Host-session' : 'session';
 const tokenHash = (value: string) => createHash('sha256').update(value).digest();
 const keyedIp = (ip: string) => createHmac('sha256', ipHashKey).update(ip).digest();
-const dummyHash = argon2.hash('fixed dummy login password');
+const withArgon2Slot=createConcurrencyLimiter(4);
+const dummyHash = withArgon2Slot(() => argon2.hash('fixed dummy login password', { type: argon2.argon2id }));
 const frontendOrigin = process.env.APP_ORIGIN ?? 'http://localhost:5173';
 const emailSchema = z.string().trim().min(3).max(254).email().transform((v) => v.toLowerCase());
 const displayNameSchema = z.string().trim().min(1).max(50);
@@ -109,7 +111,7 @@ app.post('/auth/register', asyncRoute(async (req, res) => {
   const parsed = z.object({ displayName: displayNameSchema, email: emailSchema, password: passwordSchema }).safeParse(req.body);
   if (!parsed.success) return fail(res, 400, 'VALIDATION_ERROR', 'Invalid registration fields');
   const { displayName, email, password } = parsed.data;
-  const passwordHash = await argon2.hash(password, { type: argon2.argon2id });
+  const passwordHash = await withArgon2Slot(() => argon2.hash(password, { type: argon2.argon2id }));
   const rawToken = randomBytes(32).toString('base64url');
   const queuedId = await db.transaction().execute(async (trx) => {
     const existing = await sql<{ id: string }>`SELECT id FROM users WHERE email_lower = ${email} FOR UPDATE`.execute(trx);
@@ -180,7 +182,9 @@ app.post('/auth/login', asyncRoute(async (req, res) => {
     SELECT id,password_hash,email_verified_at FROM users WHERE email_lower=${email}
   `.execute(db);
   const record = user.rows[0];
-  const valid = record ? await argon2.verify(record.password_hash,password) : await argon2.verify(await dummyHash, password).catch(()=>false);
+  const valid = record
+    ? await withArgon2Slot(() => argon2.verify(record.password_hash,password))
+    : await withArgon2Slot(async () => argon2.verify(await dummyHash, password)).catch(()=>false);
   if (!record || !valid) {
     await sql`INSERT INTO rate_limit_events(hashed_key,bucket_type) VALUES (${pairKey},'login'),(${ipKey},'login')`.execute(db);
     await sql`INSERT INTO security_audit_events(event_type,ip_hash) VALUES ('authentication_failure',${keyedIp(ip)})`.execute(db);
