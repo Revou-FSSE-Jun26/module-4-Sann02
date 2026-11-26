@@ -192,7 +192,7 @@ The auth middleware hashes the presented cookie token, loads the session, reject
 
 State-changing cookie-authenticated requests require a synchronizer CSRF token bound to the session and sent in a request header. The session cookie is named with the `__Host-` prefix, has `Secure`, `HttpOnly`, `SameSite=Lax`, `Path=/`, and no `Domain` attribute. Responses use a nonce-based restrictive Content-Security-Policy, HSTS, and CORS restricted to configured origins. Token-link GET requests only render a confirmation page; a user action POSTs the token to consume it, so mail scanners cannot use a link by fetching it.
 
-Unknown-email login executes a dummy Argon2id verification against a fixed dummy hash to match the password-verification path; unknown-email and wrong-password median response times must differ by less than 50 ms over 1,000 requests per case under the same deployment and load. Registration checks queue health before lookup; the duplicate-address path performs the equivalent account/outbox write and a decoy enqueue in a transaction that is rolled back, never delivering a message, to meet Requirement 1.4's 50 ms timing tolerance. At most 4 Argon2id hashes run concurrently; additional work is queued, and queue time counts toward the 2-second login target. The 50 ms registration timing check runs as a benchmark job with 1,000 requests per case under controlled, matched deployment and load, not as a unit test.
+Unknown-email login executes a dummy Argon2id verification against a fixed dummy hash to match the password-verification path; unknown-email and wrong-password median response times must differ by less than 50 ms over 1,000 requests per case under the same deployment and load, as required by Requirement 2.3. Registration checks queue health before lookup; the duplicate-address path performs the equivalent account/outbox write and a decoy enqueue in a transaction that is rolled back, never delivering a message, to meet Requirement 1.4's 50 ms timing tolerance. At most 4 Argon2id hashes run concurrently; additional work is queued, and queue time counts toward the 2-second login target. The 50 ms registration timing check runs as a benchmark job with 1,000 requests per case under controlled, matched deployment and load, not as a unit test. The four-hash concurrency cap serves the login response-time requirements in Requirements 2.1 and 2.3; the `__Host-` cookie and HSTS serve Requirement 18.1; the 3-second polling fallback serves Requirement 14.7.
 
 Avatar bytes are read only through authenticated `GET /me/avatar` or `GET /users/:id/avatar` routes. Another user's avatar route applies the shared-active-board check. Responses use `X-Content-Type-Options: nosniff` and a fixed `image/png` or `image/jpeg` content type based on the re-encoded bytes. Upload dimensions are checked from image headers before full decoding.
 
@@ -234,13 +234,13 @@ Email-change confirmation and destructive Confirmation_Token failures use the st
 
 | Endpoint | Authorization | Locks | Errors |
 |---|---|---|---|
-| `GET /me/restorable-boards` | Authenticated captured Restore_Authority, even without current Board membership; return only Board name and deletion date for eligible deleted Boards | None; read-only filter by Restore_Authority and restore window | 401 AUTHENTICATION_REQUIRED |
-| `POST /boards/:id/restore` | Captured Restore_Authority within the window | Captured User rows by ascending User ID, then Board row | 401 AUTHENTICATION_REQUIRED; 404 NOT_FOUND for unknown/ineligible/expired; 409 BOARD_RESTORE_UNAVAILABLE if no captured administrator can be restored |
+| `GET /me/restorable-boards` | Authenticated captured Restore_Authority, even without current Board membership; always return an array with the same item shape containing only Board name, deletion date, and a user-bound opaque restore handle; no Board ID | None; read-only filter by current Restore_Authority and open Restore_Window | 401 AUTHENTICATION_REQUIRED |
+| `POST /boards/restore` `{restoreHandle}` | Authenticated captured Restore_Authority; accepts only a handle issued to that User and before its Restore_Window closes, including without current Board membership | Resolve handle to Board, then lock captured User rows by ascending User ID followed by Board row | 401 AUTHENTICATION_REQUIRED; 404 NOT_FOUND for unknown/ineligible/expired/foreign handle; 409 BOARD_RESTORE_UNAVAILABLE if no captured administrator can be restored |
 | `POST /columns/:id/restore` | Current Board_Administrator | Board row first, then read membership and role; restore the soft-deleted Column | 401 AUTHENTICATION_REQUIRED; 404 NOT_FOUND; 400 VALIDATION_ERROR for invalid replacement name; 409 RESTORE_CONFLICT for name collision without a usable replacement |
 | `POST /cards/:id/restore` | Current Board_Administrator or the Card creator while a Board_User | Board row first, then read membership and role; restore under the Board lock | 401 AUTHENTICATION_REQUIRED; 404 NOT_FOUND for unauthorized/nonexistent/inaccessible Card; 409 RESTORE_CONFLICT for inactive parent; 409 CARD_LIMIT_REACHED at cap |
 | `POST /comments/:id/restore` | Current Board_Administrator or the Comment author while a Board_User | Board row first, then read membership and role; restore under the Board lock | 401 AUTHENTICATION_REQUIRED; 404 NOT_FOUND for unauthorized/nonexistent/inaccessible Comment; 409 RESTORE_CONFLICT for inactive parent Card |
 
-`POST /boards/:id/restore` is the sole board-scoped authorization exception for restoring a deleted Board; `GET /me/restorable-boards` is the only discovery response for captured Restore_Authorities and reveals only Board name and deletion date. A captured Restore_Authority may restore within the 30-day Restore_Window. Restore reinstates the deletion-time membership snapshot only for users below the 100-active-Board cap; at least one captured administrator must be reinstated or the operation returns 409 BOARD_RESTORE_UNAVAILABLE. Invitations revoked at deletion remain revoked. Erased users are absent from the membership snapshot and are never restored. If erasure removes every Restore_Authority entry, the Board cannot be restored and its content is purged at the end of the Restore_Window.
+`POST /boards/restore` with a user-bound opaque restore handle and `GET /me/restorable-boards` are the only exceptions to Requirement 3.2. The listing always returns an array; eligible items contain only Board name, deletion date, and the handle, with no Board ID. A handle is accepted only for its receiving User and only until that Board's 30-day Restore_Window closes. Ineligible Users receive an empty array. Restore reinstates the deletion-time membership snapshot only for users below the 100-active-Board cap; at least one captured administrator must be reinstated or the operation returns 409 BOARD_RESTORE_UNAVAILABLE. Invitations revoked at deletion remain revoked. Erased users are absent from the membership snapshot and are never restored. If erasure removes every Restore_Authority entry, the Board cannot be restored and its content is purged at the end of the Restore_Window.
 
 Restore locks all eligible captured User rows in ascending User ID order, then the Board row, before checking caps or writing restoration state. A restore conflict leaves the resource unchanged and uses the errors specified in Requirement 20 and its appendix.
 
@@ -301,6 +301,15 @@ Counts are computed with SQL aggregates using `LEFT JOIN` from columns and membe
 
 `AuthPages`, `BoardListPage`, `BoardPage` (with `ColumnView`, `CardView`, `DragLayer`), `CardDetailDrawer` (description, due date, assignee, comments), `MemberManagementPanel`, `SearchBar`, `MyTasksPage`, `NotificationBell` (SSE subscription, unread badge), `ProfilePage`, `ActivityLogPanel`, `AdminOversightPage`, `AnalyticsDashboard`. Admin-only UI is hidden for members, but the server enforces every permission.
 
+### Accessibility (R18.3, R18.4)
+
+The browser support matrix is the latest two stable versions of Chrome, Edge, Firefox, and Safari at release time; supported mobile browser versions remain [OPEN: mobile browser versions]. Card and column movement is available through the dnd-kit `KeyboardSensor` and through an explicit “Move to...” menu that works without dragging (WCAG 2.5.7). Touch dragging uses dnd-kit `TouchSensor` with a press delay. A shared `aria-live` region announces each result: success names the item and destination column and states “position N of M”; rejection names the returned error; after a 10-second timeout it announces “Outcome unknown; syncing” and reconciles with authoritative state, as required by Requirement 9.8.
+
+### Operations (R18.2, R18.18)
+
+Traffic and backups are encrypted. Backups run daily and are retained for 30 days; operators perform and record a restore drill quarterly. Operators receive an SLO report monthly. Availability, RPO, RTO, and error-budget policy remain [OPEN] as specified in Requirements 18.2 and 18.18.
+
+
 ## Data Models
 
 ```mermaid
@@ -345,6 +354,14 @@ rate_limit_events(
   id bigserial pk, hashed_key bytea not null,
   bucket_type text not null, occurred_at timestamptz not null)
 -- Rolling-window counters use per-(normalized email, IP) and per-IP hashed keys.
+
+security_audit_events(
+  id uuid pk, event_type text not null, user_id uuid null, board_id uuid null,
+  ip_hash bytea not null, occurred_at timestamptz not null)
+-- event_type: authentication_failure, session_revocation, role_change,
+-- invitation_creation, invitation_revocation, access_denied, legal_erasure_operator_action.
+-- ip_hash is a keyed hash, never an IP address. No secrets or user-authored content.
+-- API role: INSERT only. Retention: [OPEN: security event retention].
 
 erasure_requests(
   id uuid pk, user_id uuid not null fk, requested_at timestamptz not null,
@@ -475,6 +492,7 @@ Read repositories use `active_boards`, `active_columns`, `active_cards`, and `ac
 | `single_use_tokens.user_id`, `pending_email`, and `email_queue.recipient_email` | Invalidate tokens and delete queue rows at erasure; pending address is not retained | Index `single_use_tokens(user_id)` and `email_queue(token_id)` |
 | `notifications.user_id` and `transactional_outbox` recipient IDs | Delete or anonymize notification ownership as required; rewrite event recipient IDs by board | Index `notifications(user_id, created_at)`; GIN index on ID-only outbox recipient list |
 | `erasure_requests.user_id` | Retain request association only as required to complete/audit erasure, then clear or pseudonymize | Index `(user_id, requested_at)` |
+| `security_audit_events.user_id` | Apply D3: replace with a fresh per-Board pseudonym when `board_id` is present; otherwise clear to null at erasure. Preserve event type, timestamp, Board reference, and keyed `ip_hash`; never store or reconstruct the address | Index `(board_id, user_id)` for non-null user references |
 
 The API database role has no `UPDATE` or `DELETE` privilege on `activity_log`; erasure and retention changes use only the named `SECURITY DEFINER` functions `rewrite_erased_user_references(user_id)`, `purge_expired_soft_deleted_content(cutoff)`, and `purge_expired_activity_events(cutoff)`, owned by a restricted database role. The inventory is exhaustive for user identity references; `idempotency_results` stores no content and its result is limited to status and resource ID.
 
@@ -630,7 +648,7 @@ For any valid title, a created card has that title, empty description, no due da
 
 ### Property 31: Due-date clearing and date-only parsing are exact
 For any card, clearing its due date results in `dueDate === null` and a bumped content version and updated_at. A valid due-date string parses and persists as the same LocalDate/SQL date without conversion to a UTC instant; changing the Board_Time_Zone preserves that local calendar date.
-**Validates: Requirements 5.6, 8.3, 8.5**
+**Validates: Requirements 5.6, 8.3, 8.5, 17.11**
 
 ### Property 32: Card soft deletion preserves rank order and respects authorization
 For any active Card, deletion by its creator or a Board_Administrator soft-deletes the Card and its Comments. Active Cards retain their Rank_Key order, and their dense zero-based Positions are derived from the remaining active Cards without rewriting stored ranks. Deletion by another member is rejected with an authorization error and leaves the Card and Comments unchanged.
@@ -875,6 +893,39 @@ Integration tests exercise the real Express routes against a real (test) Postgre
 - Parallel-request tests against real PostgreSQL for the last-administrator guard (R3.5, R6.6, R6.8), Board_Cap and resource caps (R6.14, R18.5), unique card/column rank ordering (R9.6), same-key idempotency and payload mismatch (R9.10, R18.17), Board restore versus Board_Cap (R20.2–R20.3), and account erasure versus restore (R20.2, R21.5). Assert committed database state and response outcomes after both requests finish.
 - Registration timing benchmark for R1.4: run 1,000 duplicate-address and new-address requests per case under matched deployment and load; compare medians and require an absolute difference below 50 ms. Keep this in a benchmark job, not the per-commit test suite.
 - Backup/restore verification and HTTPS/TLS configuration (R18.1, R18.2) as scheduled smoke jobs, not part of the per-commit suite.
+
+### Acceptance-criterion test matrix
+
+Each test uses the stated assertion. Fake clocks drive every rolling-window limit in Requirements 1.11, 2.3, 2.9, 4.8, 6.15, 10.12, and 12.10; explicit auth-limit assertions for criteria not otherwise listed are included below.
+
+| Criterion | Test type | Exact assertion |
+|---|---|---|
+| 2.3 | Integration with fake clock | The sixth failed attempt in a 15-minute email/IP window or the 31st from one IP returns 429; throttled attempts do not extend the window, and successful login resets counters. |
+| 2.9 | Integration with fake clock | Password-reset limits (1/account/60 seconds, 5/account/hour, 20/IP/hour) return 429 without enqueue; otherwise known and unknown requests receive the same response. |
+| 4.8 | Integration with fake clock | Email-change limits (1/account/60 seconds, 5/account/hour, 20/IP/hour) return 429 and enqueue no additional message. |
+| 1.9 | Integration with fake clock | A verification link expires 24 hours after token creation; expired or reused token changes no account state. |
+| 1.10 | Integration | An unverified account cannot invite, accept an invitation, or receive password-reset delivery; responses do not disclose registration status. |
+| 1.11 | Unit/integration with fake clock | Registration is capped at 10 per source IP per rolling hour; verification resend is capped at 1 per normalized account per 60 seconds and 5 per rolling hour; throttled attempts create no account/message and preserve generic responses. |
+| 2.10 | Integration | Session listing returns only the caller’s active sessions; revoke-all atomically invalidates all of them and requires fresh login. |
+| 6.2 | Integration | At Board_Cap or Board_Capacity, acceptance returns the specified 409 and leaves the invitation pending with no membership added. |
+| 6.3 | Integration | Declining a pending invitation changes only its status to declined and leaves membership unchanged. |
+| 6.9 | Integration | Revoking a pending invitation sets status to revoked and leaves membership unchanged. |
+| 6.11 | Integration | The member list contains all members with role/join date and only unexpired invitations with current pending status. |
+| 6.13 | Unit/integration with fake clock | Own expired invitation returns 410 INVITATION_EXPIRED; any other non-pending status returns 409 INVITATION_NOT_PENDING; neither changes membership. |
+| 6.15 | Integration with fake clock | Rolling limits of 20/admin/hour, 3/address/Board/24 hours, and 5/address/all Boards/24 hours return 429 and create no invitation. |
+| 7.11 | Integration | Changing/clearing Done_Column atomically updates affected Completed_At values and emits one completion event per affected active card; member attempt is forbidden and has no effect. |
+| 10.12 | Integration with fake clock | The 31st comment by one user in a rolling minute returns 429 and creates no comment. |
+| 12.10 | Integration with fake clock | The 61st search by one user in a rolling minute returns 429 and no results. |
+| 13.7 | Integration | Empty My Tasks result returns an empty list and an indication that no tasks were found. |
+| 14.12 | Fault injection | Force notification persistence/delivery failure; source mutation remains committed and the outbox retries without rolling it back. |
+| 15.8 | Integration | A member requesting an empty Activity_Log receives an empty list without error. |
+| 17.11 | Integration | Changing Board_Time_Zone changes due-date status/date comparisons and analytics calendar boundaries but preserves stored due dates and historical completion events. |
+| 17.12 | Integration | A member receives only their own event counts, zero for absent event types, no other actor identifiers; selecting another actor returns 403. |
+| 18.9 | UI/e2e | Analytics UI identifies the metric as activity volume and states it is not a performance rating; member view exposes only own activity count. |
+| 18.12 | Parallel-request integration against real PostgreSQL | Race a board mutation against member removal: the mutation either commits before removal, or returns 404 after removal; no mutation commits after the completed removal. |
+| 18.20 | Integration/benchmark | Cross-board search uses the single target and measurement rule in 18.7; no conflicting second target is applied. |
+| 18.21 | Fault injection with fake clock | Fail the notification worker; source mutation stays committed, retries continue for 24 hours, then the event enters dead letter and alerts an operator. |
+| 11.6 | Fault injection | Force assignment persistence to fail; response is 500 PERSISTENCE_ERROR, assignee is unchanged, and no notification/outbox event is enqueued. |
 
 ### End-to-end tests
 
