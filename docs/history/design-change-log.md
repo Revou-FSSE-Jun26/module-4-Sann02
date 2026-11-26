@@ -59,3 +59,9 @@
 ## Stage 4 review notes
 
 - `requirements.md` contains no due-date-as-instant statements; its only “instant” match is the UTC Glossary definition for timestamped range boundaries. The Requirement conflicts section therefore contains no due-date entries.
+
+## Stage 5 — Test strategy and task plan
+
+| Label | Change |
+|---|---|
+| T2 | Updated the test strategy to require real PostgreSQL with parallel requests for concurrency properties, a benchmark job for the 50 ms registration timing requirement, and API-role privilege tests proving `activity_log` rejects UPDATE and DELETE. Updated the task list's Phase 1 scope and ordered thin slice: register, verify, log in, create a board, create a card, and move it. |

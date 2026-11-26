@@ -757,11 +757,15 @@ For any board, setting a column as the Done_Column unsets it from any previously
 **Validates: Requirements 18.8**
 
 ### Property 63: Invitation limits are atomic and independent of registration status
-For any normalized email address and administrator, invitation creation respects the per-administrator rolling-hour limit and creates no Invitation when that limit is exceeded.
+For any Board_Administrator, creating more than 20 Invitations in a rolling hour returns HTTP 429 RATE_LIMITED and creates no Invitation.
 **Validates: Requirement 6.15**
 
-### Property 64: Per-address invitation caps apply across boards
-For any normalized email address, invitations across all Boards obey the rolling per-address cap; a request beyond the cap returns HTTP 429 RATE_LIMITED and creates no Invitation.
+### Property 64: Per-address invitation cap applies within one Board
+For any normalized email address, whether or not it belongs to a registered account, creating more than 3 Invitations for that address on the same Board in a rolling 24-hour period returns HTTP 429 RATE_LIMITED and creates no Invitation.
+**Validates: Requirement 6.15**
+
+### Property 74: Per-address invitation cap applies across all Boards
+For any normalized email address, whether or not it belongs to a registered account, creating more than 5 Invitations across all Boards in a rolling 24-hour period returns HTTP 429 RATE_LIMITED and creates no Invitation.
 **Validates: Requirement 6.15**
 
 ### Property 65: Invitations do not reveal current membership
