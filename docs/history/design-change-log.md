@@ -65,3 +65,20 @@
 | Label | Change |
 |---|---|
 | T2 | Updated the test strategy to require real PostgreSQL with parallel requests for concurrency properties, a benchmark job for the 50 ms registration timing requirement, and API-role privilege tests proving `activity_log` rejects UPDATE and DELETE. Updated the task list's Phase 1 scope and ordered thin slice: register, verify, log in, create a board, create a card, and move it. |
+
+
+## Stage 6 — Spec v1.2 amendments
+
+| Label | Change |
+|---|---|
+| A1 | Added the Requirement 2.3 median response-time difference limit for unknown-email and wrong-password logins: under 50 ms over 1,000 requests per case, following Requirement 1.4's measurement rule. |
+| A2 | Added Requirement 20.7's restricted restore-board listing with a same-shape array, user-bound opaque handles, Board name and deletion date only, and explicit Requirement 3.2 exceptions for listing and restoration. |
+| B1 | Specified keyboard, non-drag menu, and delayed-touch movement, exact live announcements, and the supported-browser matrix with mobile versions open. |
+| B2 | Added `security_audit_events`, keyed IP hashing, INSERT-only API access, open retention, and its D3 erasure-inventory rule. |
+| B3 | Documented encryption, daily 30-day backups, quarterly restore drills, monthly SLO reports, and open availability/RPO/RTO/error-budget values. |
+| B4 | Added criterion-level test assertions, fake-clock rolling-window coverage, required fault injection, and the real-PostgreSQL removal/mutation race. |
+| B5 | Corrected Property 31 traceability to Requirements 5.6, 8.3, 8.5, and 17.11. |
+| B6 | Kept requirement-backed security/performance controls and recorded the requirements each serves. |
+| C1 | Scoped Phase 1 migrations to the Phase 1 tables, including invitations, transactional outbox, completion events, and security audit events; retained notifications/board events in Phase 2 and restore/erasure tables in Phase 3. Confirmed no Phase 1 foreign keys target later-phase tables and documented deferral. |
+| C2 | Added task coverage for keyboard/non-drag/touch accessibility, security audit event handling, and the acceptance-criterion test matrix. |
+| C3 | Added a Phase 1 verification/password-reset queue sender using a local development mailer, with production log exclusion and retries bounded by token expiry. |
