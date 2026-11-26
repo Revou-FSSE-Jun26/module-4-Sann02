@@ -13,12 +13,23 @@ import { leaveBoard, MembershipError } from './services/membership.js';
 
 config({ path: process.env.ENV_FILE ?? '../.env' });
 
+function requireSecret(name: 'IP_HASH_KEY' | 'CSRF_SECRET'): string {
+  const value=process.env[name]?.trim();
+  if(!value || /^(replace|your|change|example|placeholder|development-only|secret)([-_ ]|$)/i.test(value)) {
+    throw new Error(`${name} is missing or still a placeholder; set a unique secret in .env before starting RevoTask`);
+  }
+  return value;
+}
+
+const ipHashKey=requireSecret('IP_HASH_KEY');
+const csrfSecret=requireSecret('CSRF_SECRET');
+
 const app = express();
 const port = Number(process.env.PORT ?? 3001);
 const isProduction = process.env.NODE_ENV === 'production';
 const cookieName = isProduction ? '__Host-session' : 'session';
 const tokenHash = (value: string) => createHash('sha256').update(value).digest();
-const keyedIp = (ip: string) => createHmac('sha256', process.env.IP_HASH_KEY ?? 'development-only').update(ip).digest();
+const keyedIp = (ip: string) => createHmac('sha256', ipHashKey).update(ip).digest();
 const dummyHash = argon2.hash('fixed dummy login password');
 const frontendOrigin = process.env.APP_ORIGIN ?? 'http://localhost:5173';
 const emailSchema = z.string().trim().min(3).max(254).email().transform((v) => v.toLowerCase());
@@ -54,14 +65,12 @@ function asyncRoute(fn: (req: AuthedRequest, res: Response, next: NextFunction) 
 }
 function csrfToken(sessionId:string) {
   const nonce=randomBytes(24).toString('base64url');
-  const secret=process.env.CSRF_SECRET ?? process.env.IP_HASH_KEY ?? 'development-only';
-  return `${nonce}.${createHmac('sha256',secret).update(`${sessionId}:${nonce}`).digest('base64url')}`;
+  return `${nonce}.${createHmac('sha256',csrfSecret).update(`${sessionId}:${nonce}`).digest('base64url')}`;
 }
 function verifyCsrf(sessionId:string,token:string|undefined) {
   if(!token) return false;
   const [nonce,signature]=token.split('.'); if(!nonce||!signature) return false;
-  const secret=process.env.CSRF_SECRET ?? process.env.IP_HASH_KEY ?? 'development-only';
-  const expected=createHmac('sha256',secret).update(`${sessionId}:${nonce}`).digest('base64url');
+  const expected=createHmac('sha256',csrfSecret).update(`${sessionId}:${nonce}`).digest('base64url');
   return signature.length===expected.length && timingSafeEqual(Buffer.from(signature),Buffer.from(expected));
 }
 
