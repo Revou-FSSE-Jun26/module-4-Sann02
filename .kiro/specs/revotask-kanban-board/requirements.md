@@ -31,7 +31,7 @@ RevoTask is a Trello-like kanban board web application. Visitors register and lo
 - **Notification**: A message addressed to one User about an event, with a read or unread state.
 - **Overdue_Card**: An active Card with a Date_Only_Due_Date that is before the current local calendar date in its Board_Time_Zone and with null Completed_At.
 - **Done_Column**: A Column explicitly marked as complete for its Board. A Board has at most one Done_Column; if none is configured, no Column is treated as complete and no Card is considered overdue-exempt.
-- **UTC**: Coordinated Universal Time, used for stored timestamps and instant-based date-range boundaries; date-only due dates are compared as Board-local calendar dates.
+- **UTC**: Coordinated Universal Time, used for stored timestamps and instant-based date-range boundaries.
 - **Verified_Email**: An email address confirmed through a single-use verification token before its account can accept an Invitation or authorize account recovery.
 - **Board_Time_Zone**: The Board's configured IANA time-zone identifier used to interpret date-only due dates and analytics calendar-day boundaries.
 - **Board_Cap**: The maximum number of active Boards of which a User may be a member, counting both created and joined Boards.
