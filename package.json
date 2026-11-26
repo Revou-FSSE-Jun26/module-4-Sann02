@@ -1,0 +1,18 @@
+{
+  "name": "revotask",
+  "private": true,
+  "engines": { "node": ">=20 <21" },
+  "workspaces": ["server", "web"],
+  "scripts": {
+    "dev": "concurrently -k \"npm:dev --workspace server\" \"npm:dev --workspace web\"",
+    "build": "npm run build --workspace server && npm run build --workspace web",
+    "db:migrate": "npm run db:migrate --workspace server",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "concurrently": "^9.2.1",
+    "typescript": "^5.9.3",
+    "fast-check": "^4.3.0",
+    "vitest": "^3.2.4"
+  }
+}

@@ -1,0 +1,14 @@
+:root { font-family: system-ui, sans-serif; color: #18202b; background: #f4f6f9; font-synthesis: none; }
+* { box-sizing: border-box; }
+body { margin: 0; }
+.shell { width: min(760px, 100% - 32px); margin: 48px auto; background: white; padding: 28px; border-radius: 14px; box-shadow: 0 8px 28px #18202b12; }
+header, nav, li { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+form, .auth { display: grid; gap: 12px; margin: 20px 0; }
+label { display: grid; gap: 6px; }
+input, button { font: inherit; padding: 10px 12px; border-radius: 8px; border: 1px solid #ccd3dd; }
+button { cursor: pointer; background: #f6f8fb; }
+button:disabled { cursor: default; opacity: .5; }
+.column { border: 1px solid #e1e6ee; padding: 18px; border-radius: 10px; background: #fafbfc; }
+ol, ul { padding-left: 22px; }
+li { padding: 10px 0; }
+.moves { display: flex; gap: 6px; }
