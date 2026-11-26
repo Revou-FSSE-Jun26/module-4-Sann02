@@ -13,11 +13,12 @@ Implementation in TypeScript: Node.js 20 + Express + PostgreSQL 16 backend, Reac
     - _Requirements: 18.1_
 
   - [ ] 1.2 Create PostgreSQL migrations for Phase 1 tables only
-    - Tables: users, sessions, single_use_tokens, email_queue, rate_limit_events, boards, board_members, columns (with `is_done`), cards, comments, idempotency_results, and activity_log
-    - Add Phase 1 indexes only: active-row uniqueness for column names and rank keys, the Done_Column partial unique index, card rank keys and active-row indexes, board/member and user lookup indexes, session/token/email-queue/rate-limit lookups, comment ordering, activity-log ordering and pseudonymization lookups, trigram GIN indexes for searchable text, and the idempotency primary key; defer indexes that depend on later-phase tables
-    - Phase 1 has no foreign key to a later-phase table. `cards.creator_id`, `comments.author_id`, and `activity_log.actor_id`/`target_id` intentionally have no user foreign key so identity references can be pseudonymized; `activity_log.board_id` also has no foreign key so retained events are independent of Board deletion.
+    - Tables: `users`, `sessions`, `single_use_tokens`, `email_queue`, `rate_limit_events`, `boards`, `board_members`, `invitations`, `columns` (with `is_done`), `cards`, `comments`, `completion_events`, `transactional_outbox`, `idempotency_results`, `activity_log`, and `security_audit_events`
+    - Add Phase 1 indexes only: active-row uniqueness for column names and rank keys, the Done_Column partial unique index, card rank keys and active-row indexes, board/member and user lookup indexes, session/token/email-queue/rate-limit lookups, comment ordering, activity-log ordering and pseudonymization lookups, audit-event lookup indexes, trigram GIN indexes for searchable text, and the idempotency primary key; defer indexes that depend on later-phase tables
+    - Phase 1 tables have no foreign keys to later-phase tables. The declared Phase 1 foreign keys target Phase 1 tables: sessions/tokens to `users`, `email_queue` to `single_use_tokens`, `board_members` to `boards` and `users`, `invitations` to `boards`, `columns` to `boards`, `cards` to `columns`, `boards`, and `users` (assignee), `comments` to `cards`, and `completion_events` to `boards`. The design does not declare FKs for `invitations.created_by`, `completion_events.card_id`, `transactional_outbox`, or `security_audit_events`. If implementation identifies a FK from a Phase 1 table to a Phase 2 or Phase 3 table, defer that constraint to the migration that creates the referenced table. `cards.creator_id`, `comments.author_id`, and `activity_log.actor_id`/`target_id` intentionally have no user foreign key so identity references can be pseudonymized; `activity_log.board_id` also has no foreign key so retained events are independent of Board deletion.
     - Restrict the API database role to INSERT/SELECT on `activity_log`
-    - _Requirements: 3.1, 5.5, 7.5, 8.10, 9.10, 15.5, 12.9, 18.8_
+    - The API database role may INSERT only into `security_audit_events`; apply D3 to its `user_id` identity reference.
+    - _Requirements: 3.1, 5.5, 7.5, 8.10, 9.10, 15.5, 12.9, 18.8, 18.11, 21.4_
 
   - [ ] 1.3 Define shared types, `Result`, error codes, and test arbitraries
     - `Role`, `Member`, `Card`, `Column`, `BoardState`, `Result<T,E>`, error envelope and code enum
@@ -215,6 +216,10 @@ Implementation in TypeScript: Node.js 20 + Express + PostgreSQL 16 backend, Reac
     - **Property 12: Valid tokens resolve to their owning user**
     - **Validates: Requirements 2.8**
 
+  - [ ] 8.12 Implement Phase 1 verification and password-reset email queue sender
+    - Send verification and password-reset messages from `email_queue`; provide a development mailer that prints the generated link to local developer output only, never production/application logs. Retry delivery only until the token expires.
+    - _Requirements: 1.1, 1.9, 2.9, 18.1_
+
 - [ ] 9. Implement Profile_Service
   - [ ] 9.1 Implement profile endpoints
     - `GET /me`, `PATCH /me`, `PUT /me/avatar` (decode and re-encode to PNG/JPEG via `BlobStore`, replace old avatar only after success), `PUT /me/password` (invalidate other sessions in one transaction), email change with verification link, `GET /users/:id` with shared-board visibility and indistinguishable denial
@@ -242,7 +247,7 @@ Implementation in TypeScript: Node.js 20 + Express + PostgreSQL 16 backend, Reac
     - _Requirements: 5.1, 5.2, 5.3, 5.4, 5.5, 5.6, 5.7, 5.8, 5.9_
 
   - [ ] 10.2 Implement invitations and membership management
-    - Create/accept/decline/revoke invitations, member list, role change, removal and leave (atomic last-admin guard, unassign cards, close live subscriptions), notifications and log entries
+    - Create/accept/decline/revoke invitations, member list, role change, removal and leave (atomic last-admin guard, unassign cards, close live subscriptions), transactional outbox writes and log entries; invitation email delivery is Phase 2
     - _Requirements: 3.5, 3.6, 6.1, 6.2, 6.3, 6.4, 6.5, 6.6, 6.7, 6.8, 6.9, 6.10, 6.11, 6.12, 6.13_
 
   - [ ]* 10.3 Write property test for board creation
@@ -360,8 +365,8 @@ Build and verify registration, login, board creation, card creation, and card mo
     - _Requirements: 12.1, 12.2, 12.3, 12.4, 12.5, 12.6, 12.7, 12.8, 12.9, 13.1, 13.2, 13.3, 13.4, 13.5, 13.6, 13.7, 13.8_
 
 - [ ] 15. Implement Notification_Service
-  - [ ] 15.1 Implement notification endpoints, SSE stream, and preferences
-    - List (pages of 50), unread count, mark read, mark all read, owner-only access, SSE with membership recheck, push after commit, non-fatal push failure, mute preferences
+  - [ ] 15.1 Implement Phase 2 outbox worker, notification delivery, SSE, and invitation email
+    - Process Phase 1 transactional outbox rows with retries/dead-lettering; add notification list (pages of 50), unread count, mark read, mark all read, owner-only access, SSE with membership recheck, push after commit, non-fatal push failure, and transactional invitation email delivery
     - _Requirements: 14.1, 14.2, 14.3, 14.4, 14.5, 14.6, 14.7, 14.8, 14.9, 14.11_
 
   - [ ] 15.2 Implement scheduled retention jobs
@@ -402,7 +407,17 @@ Build and verify registration, login, board creation, card creation, and card mo
     - Use parallel HTTP requests against real PostgreSQL to check last-administrator protection, Board_Cap, rank uniqueness, idempotency, restore-versus-cap, and erasure-versus-restore invariants.
     - Attempt `UPDATE` and `DELETE` on `activity_log` using the API database role; verify PostgreSQL denies both through privileges.
     - Add a benchmark job for Requirement 1.4's 50 ms median timing tolerance (1,000 requests per case under matched conditions).
-    - _Requirements: 2.3, 5.5, 15.5, 18.1_
+    - Include the acceptance-criterion test matrix in the Design Document: one assertion each for 1.9, 1.10, 1.11, 2.10, 6.2, 6.3, 6.9, 6.11, 6.13, 15.8, 17.11, 17.12, 18.9, and 18.20; rolling-window limits use fake clocks.
+    - Add fault-injection cases for 11.6, 14.12, and 18.21; use parallel requests against real PostgreSQL for the 18.12 removal-versus-mutation race.
+    - _Requirements: 2.3, 5.5, 15.5, 18.1, 11.6, 14.12, 18.12, 18.20, 18.21_
+
+  - [ ] 16.4 Implement security audit event writes and erasure handling
+    - Write the R18.11 event types to `security_audit_events`; store only keyed `ip_hash`, never the address, secrets, or user-authored content; API role is INSERT-only; D3 rewrite `user_id` on erasure; preserve [OPEN: security event retention].
+    - _Requirements: 18.11, 21.4_
+
+  - [ ]* 16.5 Implement the acceptance-criterion test matrix
+    - Add the exact assertions and test types from the Design Document's matrix, including fake-clock coverage for all rolling-window limits and the required PostgreSQL concurrency and fault-injection cases.
+    - _Requirements: 1.9, 1.10, 1.11, 2.3, 2.9, 2.10, 4.8, 6.2, 6.3, 6.9, 6.11, 6.13, 6.15, 7.11, 10.12, 12.10, 13.7, 14.12, 15.8, 17.11, 17.12, 18.9, 18.12, 18.20, 18.21, 11.6_
 
 - [ ] 17. Checkpoint - Ensure all tests pass
   - Ensure all tests pass, ask the user if questions arise.
@@ -444,13 +459,13 @@ Build and verify registration, login, board creation, card creation, and card mo
     - `ActivityLogPanel`, `AdminOversightPage` (filters, reassign, delete), `AnalyticsDashboard` (date range), note that per-user activity counts are visible to administrators
     - _Requirements: 15.4, 16.1, 16.2, 16.4, 16.6, 17.1, 17.4, 18.9_
 
-  - [ ] 18.10 Implement keyboard-accessible card and column movement
-    - Keyboard move controls calling the same move functions as drag-and-drop, with `aria-live` announcements of results; WCAG 2.2 AA focus management
-    - _Requirements: 18.3, 18.4_
+  - [ ] 18.10 Implement keyboard and non-drag card/column movement
+    - Use dnd-kit `KeyboardSensor` and a “Move to...” menu that works without dragging; support touch with `TouchSensor` and a press delay. Announce success with item, destination column, and “position N of M”; rejection with the error; timeout with “Outcome unknown; syncing” and reconcile with server state.
+    - _Requirements: 9.8, 18.3, 18.4_
 
-  - [ ]* 18.11 Write unit tests for keyboard movement and announcements
-    - Verify keyboard actions dispatch the same moves as drag-and-drop and announce results
-    - _Requirements: 18.4_
+  - [ ]* 18.11 Write unit tests for accessible movement and announcements
+    - Verify KeyboardSensor and “Move to...” invoke the same movement operations; TouchSensor uses a press delay; aria-live success, rejection, and timeout messages match the specified item/column/position, error, and “Outcome unknown; syncing” text.
+    - _Requirements: 9.8, 18.3, 18.4_
 
 - [ ] 19. Final checkpoint - Ensure all tests pass
   - Ensure all tests pass, ask the user if questions arise.
@@ -458,8 +473,8 @@ Build and verify registration, login, board creation, card creation, and card mo
 ## Phase 2 schema migrations
 
 - [ ] 20. Create Phase 2 migrations
-  - Add `notifications`, `transactional_outbox`, `board_events`, `completion_events`, and `invitations`, with their phase-specific foreign keys, constraints, and indexes.
-  - Keep these tables and indexes out of the Phase 1 migration.
+  - Add `notifications` and `board_events`, with their phase-specific foreign keys, constraints, and indexes.
+  - `transactional_outbox`, `completion_events`, and `invitations` are Phase 1 tables; their asynchronous workers, delivery, SSE, and invitation-email behavior remain Phase 2 work.
 
 ## Phase 3 schema migrations
 
@@ -486,12 +501,12 @@ Build and verify registration, login, board creation, card creation, and card mo
     { "id": 2, "tasks": ["2.1", "3.1", "4.1", "5.1", "5.7", "5.10", "7.1"] },
     { "id": 3, "tasks": ["2.2", "2.3", "2.4", "3.2", "3.3", "3.4", "4.2", "4.3", "4.4", "4.5", "4.6", "5.2", "5.3", "5.4", "5.5", "5.6", "5.8", "5.9", "5.11", "5.12", "5.13", "5.14", "5.15", "7.2", "7.4"] },
     { "id": 4, "tasks": ["7.3", "8.1", "10.1"] },
-    { "id": 5, "tasks": ["8.2", "8.3", "8.4", "8.5", "8.6", "8.7", "8.8", "8.10", "8.11", "9.1", "10.2", "10.3", "10.4", "10.5", "10.6", "10.7", "11.1", "13.6", "14.1", "15.1", "16.1"] },
+    { "id": 5, "tasks": ["8.2", "8.3", "8.4", "8.5", "8.6", "8.7", "8.8", "8.10", "8.11", "8.12", "9.1", "10.2", "10.3", "10.4", "10.5", "10.6", "10.7", "11.1", "13.6", "14.1", "15.1", "16.1"] },
     { "id": 6, "tasks": ["7.5", "8.9", "9.2", "9.3", "9.4", "9.5", "11.3", "12.1", "13.7", "15.2", "15.3", "15.4", "15.5", "15.6", "15.7"] },
     { "id": 7, "tasks": ["12.2", "12.3", "12.4", "12.5", "12.6", "12.7", "13.1", "13.2"] },
     { "id": 8, "tasks": ["11.2", "12.8", "12.9", "13.3", "13.4", "13.5"] },
     { "id": 9, "tasks": ["16.2", "18.1"] },
-    { "id": 10, "tasks": ["16.3", "18.2", "18.5", "18.6", "18.7", "18.8", "18.9"] },
+    { "id": 10, "tasks": ["16.3", "16.4", "16.5", "18.2", "18.5", "18.6", "18.7", "18.8", "18.9"] },
     { "id": 11, "tasks": ["18.3", "18.4", "18.10"] },
     { "id": 12, "tasks": ["18.11"] }
   ]
