@@ -192,7 +192,7 @@ The auth middleware hashes the presented cookie token, loads the session, reject
 
 State-changing cookie-authenticated requests require a synchronizer CSRF token bound to the session and sent in a request header. The session cookie is named with the `__Host-` prefix, has `Secure`, `HttpOnly`, `SameSite=Lax`, `Path=/`, and no `Domain` attribute. Responses use a nonce-based restrictive Content-Security-Policy, HSTS, and CORS restricted to configured origins. Token-link GET requests only render a confirmation page; a user action POSTs the token to consume it, so mail scanners cannot use a link by fetching it.
 
-Unknown-email login executes a dummy Argon2id verification against a fixed dummy hash to match the password-verification path; unknown-email and wrong-password median response times must differ by less than 50 ms over 1,000 requests per case under the same deployment and load. Registration checks queue health before lookup; the duplicate-address path performs the equivalent account/outbox write and a decoy enqueue in a transaction that is rolled back, never delivering a message, to meet Requirement 1.4's 50 ms timing tolerance. At most 4 Argon2id hashes run concurrently; additional work is queued, and queue time counts toward the 2-second login target.
+Unknown-email login executes a dummy Argon2id verification against a fixed dummy hash to match the password-verification path; unknown-email and wrong-password median response times must differ by less than 50 ms over 1,000 requests per case under the same deployment and load. Registration checks queue health before lookup; the duplicate-address path performs the equivalent account/outbox write and a decoy enqueue in a transaction that is rolled back, never delivering a message, to meet Requirement 1.4's 50 ms timing tolerance. At most 4 Argon2id hashes run concurrently; additional work is queued, and queue time counts toward the 2-second login target. The 50 ms registration timing check runs as a benchmark job with 1,000 requests per case under controlled, matched deployment and load, not as a unit test.
 
 Avatar bytes are read only through authenticated `GET /me/avatar` or `GET /users/:id/avatar` routes. Another user's avatar route applies the shared-active-board check. Responses use `X-Content-Type-Options: nosniff` and a fixed `image/png` or `image/jpeg` content type based on the re-encoded bytes. Upload dimensions are checked from image headers before full decoding.
 
@@ -625,7 +625,7 @@ For any column, deletion is permitted only to an administrator. If empty, the co
 **Validates: Requirements 7.7, 7.8, 7.9, 7.10**
 
 ### Property 30: Card creation and partial update preserve untouched fields
-For any valid title, a created card has that title, empty description, no due date, no assignee, and a new last Rank_Key whose derived zero-based Position equals the number of previously active Cards in its Column. For any card and any valid subset of {title, description, dueDate}, updating with that subset changes exactly the submitted fields, bumps content_version and updated_at, and leaves every other field byte-for-byte equal to its prior value. For any invalid subset (bad title/description length, invalid date-only due date), the update is rejected and the Card is entirely unchanged.
+For any valid title, a created card has that title, empty description, no due date, no assignee, and a new last Rank_Key; active cards are returned in Rank_Key order with zero-based Positions derived from that order. For any card and any valid subset of {title, description, dueDate}, updating with that subset changes exactly the submitted fields, bumps content_version and updated_at, and leaves every other field byte-for-byte equal to its prior value. For any invalid subset (bad title/description length, invalid date-only due date), the update is rejected and the Card is entirely unchanged.
 **Validates: Requirements 8.1, 8.2, 8.3, 8.4**
 
 ### Property 31: Due-date clearing and date-only parsing are exact
@@ -757,20 +757,48 @@ For any board, setting a column as the Done_Column unsets it from any previously
 **Validates: Requirements 18.8**
 
 ### Property 63: Invitation limits are atomic and independent of registration status
-For any normalized email address, invitation creation respects the per-administrator, per-Board/address, and cross-Board rolling limits in Requirement 6.15. A request exceeding any limit returns HTTP 429 RATE_LIMITED and creates no Invitation. The global per-address limit applies identically whether the address is registered or not; generic invitation responses do not reveal registration status.
-**Validates: Requirements 6.1, 6.4, 6.5, 6.13–6.15**
+For any normalized email address and administrator, invitation creation respects the per-administrator rolling-hour limit and creates no Invitation when that limit is exceeded.
+**Validates: Requirement 6.15**
 
-### Property 64: Restoration enforces authority, capacity, and atomic conflict outcomes
-For any soft-deleted Board, Column, Card, or Comment within the Restore_Window, restoration succeeds only for the eligible actor defined by Requirement 20. Board restoration reinstates only eligible snapshot members below Board_Cap and requires at least one administrator. Column/Card/Comment restore obeys Requirement 20.5 conflict, capacity, rank, assignee, parent, and completion-event rules, and Requirement 20.6 authorization and visibility. A rejected restore leaves the resource and related records unchanged; unauthorized actors receive 404 NOT_FOUND.
-**Validates: Requirements 18.5, 20.1–20.6**
+### Property 64: Per-address invitation caps apply across boards
+For any normalized email address, invitations across all Boards obey the rolling per-address cap; a request beyond the cap returns HTTP 429 RATE_LIMITED and creates no Invitation.
+**Validates: Requirement 6.15**
 
-### Property 65: Account erasure preserves board-scoped pseudonymization and administrator invariants
-For any User erasure request, a sole-Board_Administrator request returns HTTP 409 LAST_ADMINISTRATOR and leaves all state unchanged. An accepted erasure atomically revokes sessions, memberships, assignments, and invitations; removes identifying profile/avatar data; excludes the User from restoration snapshots; and rewrites retained identity references to fresh per-Board pseudonyms without a retained mapping or changes to event semantics. The normalized email is not reusable until erasure completes.
+### Property 65: Invitations do not reveal current membership
+For any invitation request, an address belonging to a current Board member and an unregistered address receive indistinguishable generic responses; a current member address creates no Invitation and sends no email.
+**Validates: Requirements 6.1, 6.4, 6.5**
+
+### Property 66: Board restore skips members at the Board_Cap
+For any Board restore, captured members already at the Board_Cap are not reinstated; if no captured administrator can be reinstated, restoration fails with BOARD_RESTORE_UNAVAILABLE and leaves the Board deleted.
+**Validates: Requirements 20.2, 20.3**
+
+### Property 67: Erased users are never reinstated
+For any Board restoration, a user whose account has been erased is absent from restoration membership and authority snapshots and is never reinstated.
+**Validates: Requirements 20.2, 21.5**
+
+### Property 68: Concurrent duplicate idempotency requests apply once
+For any covered mutation, two in-flight requests with the same User, endpoint, Idempotency_Key, and canonical payload commit at most one mutation and return the same stored result.
+**Validates: Requirements 9.10, 18.17**
+
+### Property 69: Reusing an idempotency key with another payload is rejected
+For any covered mutation, reusing an Idempotency_Key with a different canonical payload returns HTTP 409 IDEMPOTENCY_KEY_REUSED and does not apply the second mutation.
+**Validates: Requirement 18.17**
+
+### Property 70: Erasure preserves board-scoped pseudonymization and administrator invariants
+For any User erasure request, a sole-Board_Administrator request returns HTTP 409 LAST_ADMINISTRATOR and leaves all state unchanged. An accepted erasure atomically revokes sessions, memberships, assignments, and invitations; removes identifying profile/avatar data; and rewrites retained identity references to fresh per-Board pseudonyms without a retained mapping or changes to event semantics. The normalized email is not reusable until erasure completes.
 **Validates: Requirements 21.1–21.5**
 
-### Property 66: Idempotency serializes concurrent duplicate mutations
-For any covered mutation, concurrent requests with the same User, endpoint, Idempotency_Key, and canonical payload commit at most one mutation and return the same stored result. A different payload with that key returns HTTP 409 IDEMPOTENCY_KEY_REUSED. The claim and mutation commit or roll back together, and the status/resource-ID result is retained for 24 hours without user content.
-**Validates: Requirements 9.10, 18.17**
+### Property 71: Board restore authorization is masked for ineligible users
+For any deleted Board within the Restore_Window, only a captured Restore_Authority may restore it; other users receive 404 NOT_FOUND and leave the Board unchanged.
+**Validates: Requirements 20.1, 20.4**
+
+### Property 72: Child restore authorization follows creator and administrator rules
+For any deleted Column, Card, or Comment, restoration is permitted only to a current Board_Administrator, except that the Card creator may restore that Card and the Comment author may restore that Comment; every other actor receives 404 NOT_FOUND.
+**Validates: Requirement 20.6**
+
+### Property 73: Child restoration obeys capacity and conflict rules atomically
+For any deleted Column, Card, or Comment, a rejected restore leaves the resource unchanged and returns the specified conflict or capacity error; a successful restore applies the required parent, rank, assignee, and completion state.
+**Validates: Requirement 20.5**
 
 **Property consolidation notes:**
 
@@ -818,9 +846,9 @@ Unit and integration tests cover specific examples, UI behavior, and infrastruct
 - **Iterations:** every property test runs a minimum of 100 iterations (`{ numRuns: 100 }`, raised for cheap pure functions such as positions and validation).
 - **Tagging:** every property test file includes a comment immediately above the test referencing the design property it implements, in the form:
   `// Feature: revotask-kanban-board, Property {number}: {property text}`
-- **Model-based tests:** properties over transactional invariants (last-administrator guard, membership/assignment atomicity, concurrent move serialization, session lifecycle) are implemented against an in-memory model of the relevant tables plus the pure domain functions, using `fast-check`'s `fc.commands`/model-based testing support to generate random operation sequences and assert the invariant holds after every step.
+- **Model-based tests:** properties over pure state transitions and transactional invariants (last-administrator guard, membership/assignment atomicity, session lifecycle) use an in-memory model plus pure domain functions and `fast-check`'s `fc.commands`. These model tests complement, and do not replace, the real-PostgreSQL concurrency tests below.
 - **Generators:** custom arbitraries are built once and reused — `arbEmail`, `arbDisplayName`, `arbBoundedText(min, max)`, `arbBoardState` (columns with cards), `arbMembershipSet`, `arbDueDate`, `arbImageDescriptor` — so that edge cases (empty strings, boundary lengths, Unicode, duplicate names, zero-member boards) are consistently exercised across all listed properties.
-- **Scope:** property tests exercise the pure functions and in-memory models directly; they do not open a real database connection, keeping each run fast enough for CI on every commit.
+- **Scope:** pure property tests exercise pure functions and in-memory models directly, keeping them fast enough for CI on every commit. Concurrency and database privilege guarantees are tested separately against PostgreSQL.
 
 ### Unit tests
 
@@ -840,6 +868,8 @@ Integration tests exercise the real Express routes against a real (test) Postgre
 - Append-only enforcement on `activity_log` (R15.5): attempt an `UPDATE`/`DELETE` with the API's database role and assert it is rejected by PostgreSQL privileges, not application code.
 - Cascading board deletion against real foreign keys and the tombstone retention job (R5.5, R14.10, R18.6).
 - Rate limiting against the real throttling store under concurrent requests (R2.3).
+- Parallel-request tests against real PostgreSQL for the last-administrator guard (R3.5, R6.6, R6.8), Board_Cap and resource caps (R6.14, R18.5), unique card/column rank ordering (R9.6), same-key idempotency and payload mismatch (R9.10, R18.17), Board restore versus Board_Cap (R20.2–R20.3), and account erasure versus restore (R20.2, R21.5). Assert committed database state and response outcomes after both requests finish.
+- Registration timing benchmark for R1.4: run 1,000 duplicate-address and new-address requests per case under matched deployment and load; compare medians and require an absolute difference below 50 ms. Keep this in a benchmark job, not the per-commit test suite.
 - Backup/restore verification and HTTPS/TLS configuration (R18.1, R18.2) as scheduled smoke jobs, not part of the per-commit suite.
 
 ### End-to-end tests

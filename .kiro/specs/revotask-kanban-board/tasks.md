@@ -14,7 +14,7 @@ Implementation in TypeScript: Node.js 20 + Express + PostgreSQL 16 backend, Reac
 
   - [ ] 1.2 Create PostgreSQL migrations for the full schema
     - Tables: users, sessions, login_attempts, boards, board_members, invitations, columns (with `is_done`, partial unique index on `board_id WHERE is_done`), cards (with `version`), comments, notifications, activity_log, idempotency keys, password reset tokens, notification preferences
-    - Deferrable unique constraints on column and card `position`; `pg_trgm` GIN indexes; other indexes from the design
+    - Unique constraints on column and card `rank_key` in their ordering scope; `pg_trgm` GIN indexes; other indexes from the design
     - Restrict the API database role to INSERT/SELECT on `activity_log`
     - _Requirements: 3.1, 5.5, 7.5, 8.10, 9.10, 15.5, 12.9, 18.8_
 
@@ -42,11 +42,11 @@ Implementation in TypeScript: Node.js 20 + Express + PostgreSQL 16 backend, Reac
 
 - [ ] 3. Implement position and column/card movement domain logic
   - [ ] 3.1 Implement position helpers and move functions
-    - `moveInList`, `removeAt`, `insertAt`, `renumber`, `moveCard`, `deleteColumnWithMigration` (including Done_Column transfer)
+    - `moveInList`, `removeAt`, `insertAt`, `derivePositions`, anchor-based `moveCard`, `deleteColumnWithMigration` (including Done_Column transfer)
     - _Requirements: 7.5, 7.6, 7.7, 7.8, 7.9, 7.10, 9.1, 9.2, 9.3, 9.4, 9.5_
 
   - [ ]* 3.2 Write property test for column create/rename/move rules
-    - **Property 28: Column creation, rename, and move obey uniqueness and position rules**
+    - **Property 28: Column creation, rename, and move obey uniqueness and rank rules**
     - **Validates: Requirements 7.1, 7.2, 7.3, 7.4, 7.5, 7.6**
 
   - [ ]* 3.3 Write property test for column deletion
@@ -54,7 +54,7 @@ Implementation in TypeScript: Node.js 20 + Express + PostgreSQL 16 backend, Reac
     - **Validates: Requirements 7.7, 7.8, 7.9, 7.10**
 
   - [ ]* 3.4 Write property test for card moves
-    - **Property 35: Card moves renumber affected columns contiguously and preserve totals**
+    - **Property 35: Card moves preserve rank ordering and totals**
     - **Validates: Requirements 9.1, 9.2, 9.3, 9.4, 9.5**
 
 - [ ] 4. Implement role and authorization domain logic
@@ -120,7 +120,7 @@ Implementation in TypeScript: Node.js 20 + Express + PostgreSQL 16 backend, Reac
     - **Validates: Requirements 14.1, 14.2**
 
   - [ ] 5.10 Implement analytics and oversight functions
-    - `computeAnalytics`, `overdueCards` (excludes Done_Column), `filterOversight` with conflicting-filter validation, date-range validation, half-open UTC interval counting
+    - `computeAnalytics`, `overdueCards` (unfinished cards with due date before the Board-local date), `filterOversight` with conflicting-filter validation, date-range validation, half-open UTC interval counting
     - _Requirements: 16.2, 16.3, 17.1, 17.2, 17.3, 17.4, 17.5, 17.6, 17.8, 17.10_
 
   - [ ]* 5.11 Write property test for oversight filtering
@@ -129,6 +129,7 @@ Implementation in TypeScript: Node.js 20 + Express + PostgreSQL 16 backend, Reac
 
   - [ ]* 5.12 Write property test for exhaustive analytics counts
     - **Property 57: Per-column and per-user analytics counts are exhaustive and cross-check**
+    - Unfinished assigned plus unfinished unassigned equals active unfinished total.
     - **Validates: Requirements 17.1, 17.2, 17.6**
 
   - [ ]* 5.13 Write property test for overdue count
@@ -145,6 +146,7 @@ Implementation in TypeScript: Node.js 20 + Express + PostgreSQL 16 backend, Reac
 
 - [ ] 6. Checkpoint - Ensure all tests pass
   - Ensure all tests pass, ask the user if questions arise.
+  - Run parallel-request PostgreSQL concurrency checks and the 50 ms timing benchmark in their designated jobs, not as in-memory model tests.
 
 - [ ] 7. Build the backend foundation
   - [ ] 7.1 Create the Express app skeleton
@@ -293,8 +295,18 @@ Implementation in TypeScript: Node.js 20 + Express + PostgreSQL 16 backend, Reac
     - **Validates: Requirements 8.5**
 
   - [ ]* 12.5 Write property test for card deletion
-    - **Property 32: Card deletion renumbers the column and respects authorization**
+    - **Property 32: Card soft deletion preserves rank order and respects authorization**
     - **Validates: Requirements 8.6, 8.9, 16.6**
+
+## Delivery phases
+
+- **Phase 1:** Authentication, boards, membership, columns, cards, moves, comments, assignment, search, and My Tasks.
+- **Phase 2:** Notifications, activity log, analytics, restoration, erasure, and remaining operational requirements.
+- **Phase 3:** Frontend integration, accessibility, end-to-end flows, and release hardening.
+
+## First thin slice
+
+Build and verify registration, login, board creation, card creation, and card movement first. This exercises the selected stack, transaction and locking path, and error contract before expanding service coverage.
 
   - [ ]* 12.6 Write property test for card reads
     - **Property 33: Card reads return comments oldest-to-newest**
@@ -386,6 +398,9 @@ Implementation in TypeScript: Node.js 20 + Express + PostgreSQL 16 backend, Reac
 
   - [ ]* 16.3 Write integration tests for the API
     - Supertest against a test PostgreSQL: end-to-end flows, append-only `activity_log` enforcement, cascade deletion, lockout under concurrency, error-status mapping
+    - Use parallel HTTP requests against real PostgreSQL to check last-administrator protection, Board_Cap, rank uniqueness, idempotency, restore-versus-cap, and erasure-versus-restore invariants.
+    - Attempt `UPDATE` and `DELETE` on `activity_log` using the API database role; verify PostgreSQL denies both through privileges.
+    - Add a benchmark job for Requirement 1.4's 50 ms median timing tolerance (1,000 requests per case under matched conditions).
     - _Requirements: 2.3, 5.5, 15.5, 18.1_
 
 - [ ] 17. Checkpoint - Ensure all tests pass
