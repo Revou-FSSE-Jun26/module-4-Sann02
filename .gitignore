@@ -11,3 +11,22 @@ server/uploads/
 dev-mail/
 *.pem
 *.key
+
+# Python / Flask
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+instance/
+
+# Next.js
+.next/
+out/
+next-env.d.ts
+*.tsbuildinfo
+
+# Playwright: keep playwright-report/ (submitted), ignore raw artifacts
+test-results/
+playwright/.auth/
+blob-report/
