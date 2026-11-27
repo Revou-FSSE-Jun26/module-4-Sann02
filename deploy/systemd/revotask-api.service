@@ -1,0 +1,14 @@
+# /etc/systemd/system/revotask-api.service
+[Unit]
+Description=RevoTask Flask API (Gunicorn)
+After=network.target postgresql.service
+
+[Service]
+User=revotask
+WorkingDirectory=/opt/revotask/backend
+EnvironmentFile=/opt/revotask/backend/.env
+ExecStart=/opt/revotask/backend/.venv/bin/gunicorn "app:create_app()" --bind 127.0.0.1:5000 --workers 3 --access-logfile -
+Restart=always
+
+[Install]
+WantedBy=multi-user.target

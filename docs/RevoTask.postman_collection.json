@@ -1,0 +1,31 @@
+{
+  "info": { "name": "RevoTask API", "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json" },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:5000" },
+    { "key": "token", "value": "" },
+    { "key": "boardId", "value": "" },
+    { "key": "columnId", "value": "" },
+    { "key": "cardId", "value": "" },
+    { "key": "email", "value": "postman.user@example.com" }
+  ],
+  "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{token}}", "type": "string" }] },
+  "item": [
+    { "name": "health", "request": { "auth": { "type": "noauth" }, "method": "GET", "url": "{{baseUrl}}/api/health" } },
+    { "name": "auth / register", "request": { "auth": { "type": "noauth" }, "method": "POST", "header": [{ "key": "Content-Type", "value": "application/json" }],
+      "body": { "mode": "raw", "raw": "{\"name\":\"Postman User\",\"email\":\"{{email}}\",\"password\":\"Passw0rd!123\"}" }, "url": "{{baseUrl}}/api/auth/register" } },
+    { "name": "auth / login", "event": [{ "listen": "test", "script": { "exec": ["pm.collectionVariables.set('token', pm.response.json().data.token);"] } }],
+      "request": { "auth": { "type": "noauth" }, "method": "POST", "header": [{ "key": "Content-Type", "value": "application/json" }],
+      "body": { "mode": "raw", "raw": "{\"email\":\"{{email}}\",\"password\":\"Passw0rd!123\"}" }, "url": "{{baseUrl}}/api/auth/login" } },
+    { "name": "users / me", "request": { "method": "GET", "url": "{{baseUrl}}/api/users/me" } },
+    { "name": "boards / create", "event": [{ "listen": "test", "script": { "exec": ["pm.collectionVariables.set('boardId', pm.response.json().data.id);"] } }],
+      "request": { "method": "POST", "header": [{ "key": "Content-Type", "value": "application/json" }], "body": { "mode": "raw", "raw": "{\"name\":\"Postman Board\"}" }, "url": "{{baseUrl}}/api/boards" } },
+    { "name": "columns / create", "event": [{ "listen": "test", "script": { "exec": ["pm.collectionVariables.set('columnId', pm.response.json().data.id);"] } }],
+      "request": { "method": "POST", "header": [{ "key": "Content-Type", "value": "application/json" }], "body": { "mode": "raw", "raw": "{\"name\":\"To Do\"}" }, "url": "{{baseUrl}}/api/boards/{{boardId}}/columns" } },
+    { "name": "cards / create", "event": [{ "listen": "test", "script": { "exec": ["pm.collectionVariables.set('cardId', pm.response.json().data.id);"] } }],
+      "request": { "method": "POST", "header": [{ "key": "Content-Type", "value": "application/json" }], "body": { "mode": "raw", "raw": "{\"title\":\"First card\"}" }, "url": "{{baseUrl}}/api/columns/{{columnId}}/cards" } },
+    { "name": "cards / position", "request": { "method": "PATCH", "header": [{ "key": "Content-Type", "value": "application/json" }], "body": { "mode": "raw", "raw": "{\"column_id\":\"{{columnId}}\",\"order\":1536.0}" }, "url": "{{baseUrl}}/api/cards/{{cardId}}/position" } },
+    { "name": "comments / create", "request": { "method": "POST", "header": [{ "key": "Content-Type", "value": "application/json" }], "body": { "mode": "raw", "raw": "{\"content\":\"Hello from Postman\"}" }, "url": "{{baseUrl}}/api/cards/{{cardId}}/comments" } },
+    { "name": "notifications / list", "request": { "method": "GET", "url": "{{baseUrl}}/api/notifications?page=1&per_page=20" } },
+    { "name": "analytics / board", "request": { "method": "GET", "url": "{{baseUrl}}/api/boards/{{boardId}}/analytics" } }
+  ]
+}
