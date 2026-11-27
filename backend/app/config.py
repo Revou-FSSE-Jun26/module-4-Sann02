@@ -21,6 +21,8 @@ class Config:
         os.getenv("DATABASE_URL", "postgresql://postgres:postgres@localhost:5432/revotask")
     )
     SQLALCHEMY_TRACK_MODIFICATIONS = False
+    # Serverless hosts (Vercel) freeze idle instances; re-check connections before use.
+    SQLALCHEMY_ENGINE_OPTIONS = {"pool_pre_ping": True, "pool_recycle": 280}
     JWT_SECRET_KEY = os.getenv("JWT_SECRET_KEY", "dev-only-change-me")
     JWT_ACCESS_TOKEN_EXPIRES = timedelta(hours=int(os.getenv("JWT_EXPIRES_HOURS", "12")))
     CORS_ORIGINS = [o.strip() for o in os.getenv("CORS_ORIGINS", "http://localhost:3000").split(",") if o.strip()]
