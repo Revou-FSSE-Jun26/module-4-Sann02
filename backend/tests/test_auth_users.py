@@ -1,3 +1,37 @@
+def test_health_ready_ok(client):
+    res = client.get("/api/health/ready")
+
+    assert res.status_code == 200
+    assert res.get_json() == {"data": {"status": "ready"}}
+
+
+def test_health_ready_returns_503_when_db_fails(client, monkeypatch):
+    from app.extensions import db
+
+    def boom(*args, **kwargs):
+        raise RuntimeError("db down")
+
+    monkeypatch.setattr(db.session, "execute", boom)
+    res = client.get("/api/health/ready")
+
+    assert res.status_code == 503
+    assert res.get_json() == {"error": "Database unavailable"}
+
+
+def test_version_uses_env_var(client, monkeypatch):
+    monkeypatch.setenv("APP_COMMIT_SHA", "abc1234")
+
+    assert client.get("/api/version").get_json() == {"data": {"commit": "abc1234"}}
+
+
+def test_version_falls_back_without_env_var(client, monkeypatch):
+    monkeypatch.delenv("APP_COMMIT_SHA", raising=False)
+    res = client.get("/api/version")
+
+    assert res.status_code == 200
+    assert isinstance(res.get_json()["data"]["commit"], str) and res.get_json()["data"]["commit"]
+
+
 def test_health(client):
     res = client.get("/api/health")
     assert res.status_code == 200

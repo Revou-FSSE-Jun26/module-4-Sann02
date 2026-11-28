@@ -9,6 +9,9 @@ WorkingDirectory=/opt/revotask/backend
 EnvironmentFile=/opt/revotask/backend/.env
 ExecStart=/opt/revotask/backend/.venv/bin/gunicorn "app:create_app()" --bind 127.0.0.1:5000 --workers 3 --access-logfile -
 Restart=always
+RestartSec=3
+NoNewPrivileges=true
+UMask=0077
 
 [Install]
 WantedBy=multi-user.target

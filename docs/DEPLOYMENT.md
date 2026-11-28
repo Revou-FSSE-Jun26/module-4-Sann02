@@ -77,6 +77,8 @@ sudo ufw allow OpenSSH && sudo ufw allow 'Nginx Full' && sudo ufw enable
    npx playwright show-report
    ```
 3. Browser DevTools device mode at 390 px: register, login, board, columns, card, drag, comment add/edit, search, bell.
+4. Health and version: `GET https://api.<domain>/api/health/ready` → 200 (503 when the database is down). `GET https://api.<domain>/api/version` → `{"data":{"commit":"<sha>"}}`.
+5. Before go-live, complete every check in [`docs/PRODUCTION-CHECKLIST.md`](PRODUCTION-CHECKLIST.md): SSH and firewall hardening, release and rollback, backups with a restore drill, and uptime alerts.
 
 ## Common failures
 
@@ -88,6 +90,8 @@ sudo ufw allow OpenSSH && sudo ufw allow 'Nginx Full' && sudo ufw enable
 | API refuses to start, `JWT_SECRET_KEY must be set` | Production with the default secret | Set a real `JWT_SECRET_KEY` |
 
 ## Updating
+
+For production releases, deploy a Git tag and set `APP_COMMIT_SHA`, as described in section B of [`docs/PRODUCTION-CHECKLIST.md`](PRODUCTION-CHECKLIST.md). The commands below are the quick version.
 
 ```bash
 cd /opt/revotask && sudo -u revotask git pull
