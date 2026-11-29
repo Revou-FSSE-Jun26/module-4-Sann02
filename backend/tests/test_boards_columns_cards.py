@@ -109,3 +109,33 @@ def test_my_tasks_search_and_filters(client, auth_headers, columns, card):
 
 def test_cards_list_rejects_bad_assignee(client, auth_headers):
     assert client.get("/api/cards?assignee=bob", headers=auth_headers).status_code == 400
+
+
+def test_missing_and_blank_card_title_say_title_is_required(client, auth_headers, columns):  # R5.2
+    url = f"/api/columns/{columns[0]['id']}/cards"
+    for body in ({}, {"title": "   "}):
+        res = client.post(url, json=body, headers=auth_headers)
+        assert res.status_code == 400
+        assert res.get_json()["error"]["title"] == ["Title is required."]
+
+
+def test_rename_board_to_empty_returns_400(client, auth_headers, board):  # R3.4
+    res = client.patch(f"/api/boards/{board['id']}", json={"name": ""}, headers=auth_headers)
+    assert res.status_code == 400
+    assert "name" in res.get_json()["error"]
+    detail = client.get(f"/api/boards/{board['id']}", headers=auth_headers).get_json()["data"]
+    assert detail["name"] == "Launch"
+
+
+def test_due_date_range_filters(client, auth_headers, columns):  # R8.2
+    url = f"/api/columns/{columns[0]['id']}/cards"
+    for title, due in (("early", "2026-12-01"), ("mid", "2026-12-15"), ("late", "2026-12-31")):
+        client.post(url, json={"title": title, "due_date": due}, headers=auth_headers)
+
+    def titles(query):
+        return sorted(c["title"] for c in client.get(f"/api/cards?{query}", headers=auth_headers).get_json()["data"])
+
+    assert titles("due_from=2026-12-10") == ["late", "mid"]
+    assert titles("due_to=2026-12-10") == ["early"]
+    assert titles("due_from=2026-12-10&due_to=2026-12-20") == ["mid"]
+    assert client.get("/api/cards?due_from=not-a-date", headers=auth_headers).status_code == 400

@@ -9,7 +9,8 @@ def _not_blank(value: str) -> None:
 
 
 class CardCreateSchema(Schema):
-    title = fields.String(required=True, validate=[validate.Length(min=1, max=255), _not_blank])
+    title = fields.String(required=True, validate=[validate.Length(min=1, max=255), _not_blank],
+                          error_messages={"required": "Title is required."})
     description = fields.String(allow_none=True, validate=validate.Length(max=5000))
     label = fields.String(allow_none=True, validate=validate.Length(max=50))
     due_date = fields.Date(allow_none=True)

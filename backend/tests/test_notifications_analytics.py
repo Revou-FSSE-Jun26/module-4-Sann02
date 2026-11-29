@@ -53,3 +53,14 @@ def test_analytics(client, auth_headers, board, columns, card):
 
 def test_analytics_forbidden_for_other_user(client, other_headers, board):
     assert client.get(f"/api/boards/{board['id']}/analytics", headers=other_headers).status_code == 403
+
+
+def test_comment_notifies_assignee_but_not_self(client, auth_headers, other_headers, card):  # R7.1
+    from app.models import User
+    bob = User.query.filter_by(email="bob@example.com").one()
+    client.patch(f"/api/cards/{card['id']}", json={"assignee_id": str(bob.id)}, headers=auth_headers)
+    client.post(f"/api/cards/{card['id']}/comments", json={"content": "please review"}, headers=auth_headers)
+    bob_messages = [n["message"] for n in client.get("/api/notifications", headers=other_headers).get_json()["data"]]
+    assert any("Ana commented on 'Write copy'" in m for m in bob_messages)
+    ana_messages = [n["message"] for n in client.get("/api/notifications", headers=auth_headers).get_json()["data"]]
+    assert not any("commented on" in m for m in ana_messages)
