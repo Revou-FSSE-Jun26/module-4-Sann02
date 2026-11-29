@@ -1,7 +1,7 @@
 {
   "name": "revotask",
   "private": true,
-  "engines": { "node": ">=20 <21" },
+  "engines": { "node": ">=20" },
   "workspaces": ["server", "web"],
   "scripts": {
     "dev": "concurrently -k \"npm:dev --workspace server\" \"npm:dev --workspace web\"",
