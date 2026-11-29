@@ -36,3 +36,17 @@ export async function registerAndLogin(page: Page, prefix = 'e2e'): Promise<Test
   await loginViaUi(page, user);
   return user;
 }
+
+/** Creates a board with a "To Do" column holding one card, and leaves the page on that board. */
+export async function createBoardWithCard(page: Page, boardName: string, cardTitle: string): Promise<void> {
+  await page.goto('/');
+  await page.getByLabel('New board name').fill(boardName);
+  await page.getByRole('button', { name: 'Create board' }).click();
+  await expect(page.getByRole('heading', { name: boardName })).toBeVisible();
+  await page.getByPlaceholder('Column name').fill('To Do');
+  await page.getByRole('button', { name: 'Add column' }).click();
+  const todo = page.getByRole('region', { name: 'To Do' });
+  await todo.getByPlaceholder('Add a card').fill(cardTitle);
+  await todo.getByRole('button', { name: 'Add card to To Do' }).click();
+  await expect(todo.getByText(cardTitle)).toBeVisible();
+}

@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 
-import { registerAndLogin } from './helpers';
+import { createBoardWithCard, registerAndLogin } from './helpers';
 
 test('kanban journey: board, columns, card, comments, drag, persistence, delete', async ({ page }) => {
   await registerAndLogin(page, 'kanban');
@@ -78,10 +78,20 @@ test('kanban journey: board, columns, card, comments, drag, persistence, delete'
   await expect(page.getByTestId(cardTestId ?? '')).toHaveCount(0);
 });
 
-test('my tasks and profile pages work', async ({ page }) => {
+test('my tasks groups cards by board, and profile saves', async ({ page }) => {
   await registerAndLogin(page, 'pages');
+  await createBoardWithCard(page, 'Alpha Board', 'Alpha task');
+  await createBoardWithCard(page, 'Beta Board', 'Beta task');
+
   await page.getByRole('link', { name: 'My Tasks' }).click();
   await expect(page.getByRole('heading', { name: 'My Tasks' })).toBeVisible();
+  const alpha = page.getByRole('region', { name: 'Alpha Board' });
+  const beta = page.getByRole('region', { name: 'Beta Board' });
+  await expect(alpha.getByText('Alpha task')).toBeVisible();
+  await expect(alpha.getByText('Beta task')).toHaveCount(0);
+  await expect(beta.getByText('Beta task')).toBeVisible();
+  await expect(beta.getByText('Alpha task')).toHaveCount(0);
+
   await page.getByRole('link', { name: 'Profile' }).click();
   await page.getByLabel('Name').fill('Renamed User');
   await page.getByRole('button', { name: 'Save profile' }).click();

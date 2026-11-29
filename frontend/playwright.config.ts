@@ -22,7 +22,16 @@ export default defineConfig({
   },
   projects: [
     // PW_CHANNEL=msedge|chrome reuses an installed browser when `playwright install` cannot download one.
-    { name: 'chromium', use: { ...devices['Desktop Chrome'], channel: process.env.PW_CHANNEL } },
+    {
+      name: 'chromium',
+      testIgnore: /mobile\.spec\.ts/,
+      use: { ...devices['Desktop Chrome'], channel: process.env.PW_CHANNEL },
+    },
+    {
+      name: 'mobile-390',
+      testMatch: /mobile\.spec\.ts/,
+      use: { ...devices['Pixel 7'], viewport: { width: 390, height: 844 }, channel: process.env.PW_CHANNEL },
+    },
   ],
   webServer: isRemote
     ? undefined
