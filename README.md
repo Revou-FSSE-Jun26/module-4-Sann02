@@ -1,6 +1,6 @@
 # RevoTask
 
-RevoTask is a Trello-like task management app built through a spec-driven, AI-assisted workflow. Users create boards, organise work into columns, move cards by drag and drop (FLOAT ordering), discuss cards in comments, track assigned tasks, search cards, and get notified. The Flask API and the Next.js frontend are deployed to a VPS (see [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md)).
+RevoTask is a Trello-like task management app built through a spec-driven, AI-assisted workflow. Users create boards, organise work into columns, move cards by drag and drop (FLOAT ordering), discuss cards in comments, track assigned tasks, search cards, and get notified. The Next.js frontend and the Flask API deploy to Vercel with a Neon PostgreSQL database; a VPS deployment ([docs/DEPLOYMENT.md](docs/DEPLOYMENT.md)) is planned next and needs no code changes.
 
 **Live URLs:** frontend `https://<your-domain>` · API `https://api.<your-domain>` (fill in after deployment)
 
@@ -48,9 +48,9 @@ RevoTask is a Trello-like task management app built through a spec-driven, AI-as
 
 ## Technologies
 
-Next.js 16, React 19, TypeScript, Tailwind CSS 4, react-hot-toast, Vitest + React Testing Library, Playwright · Flask 3, SQLAlchemy 2, Flask-Migrate, Flask-JWT-Extended, Flask-CORS, Marshmallow, python-dotenv, Gunicorn · PostgreSQL · VPS (Ubuntu, nginx, systemd, Let's Encrypt) for deployment · Kiro and Kiro CLI as the AI tools.
+Next.js 16, React 19, TypeScript, Tailwind CSS 4, react-hot-toast, Vitest + React Testing Library, Playwright · Flask 3, SQLAlchemy 2, Flask-Migrate, Flask-JWT-Extended, Flask-CORS, Marshmallow, python-dotenv, Gunicorn · PostgreSQL (Neon) · Vercel for deployment, VPS (Ubuntu, nginx, systemd, Let's Encrypt) planned · Kiro and Kiro CLI as the AI tools.
 
-The brief suggested Railway and Vercel; the course instructor specified a VPS for deployment, so this project deploys both apps to one VPS. The `backend/Procfile` also works on Railway.
+Deployment: the brief names Railway and Vercel, and the course instructor specified a VPS. The Railway free trial had ended, so the submission runs both apps on Vercel (`backend/api/index.py` + `backend/vercel.json` for Flask) with Neon PostgreSQL. The VPS setup (`deploy/`, `docs/DEPLOYMENT.md`) comes next and uses the same code.
 
 ## Run locally
 
@@ -80,9 +80,9 @@ npm run dev                     # http://localhost:3000
 
 | Layer | Command | Where | Result at last run |
 |---|---|---|---|
-| pytest unit + API e2e + guideline checks | `pytest -v` | `backend/` | 80 passed |
-| React Testing Library | `npm test` | `frontend/` | 11 passed |
-| Playwright E2E | `npx playwright test` | `frontend/` | 6 passed (local production build) |
+| pytest unit + API e2e + guideline checks | `pytest -v` | `backend/` | 88 passed |
+| React Testing Library (incl. drag revert, 30 s polling, 300 ms debounce) | `npm test` | `frontend/` | 19 passed |
+| Playwright E2E (desktop + `mobile-390` project) | `npx playwright test` | `frontend/` | 7 passed (local production build) |
 
 Playwright:
 ```bash

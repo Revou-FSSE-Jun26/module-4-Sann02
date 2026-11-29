@@ -1,5 +1,16 @@
 # RevoTask specifications
 
+## Assignment delivery scope (start here)
+
+| File | Contents |
+|---|---|
+| [requirements.md](requirements.md) | Project brief, roles, R1–R11 with EARS acceptance criteria, NFR1–NFR5 |
+| [design.md](design.md) | Architecture, data model (Card `order` is `db.Float`), criterion → Flask route and criterion → Next.js page tables, deployment |
+| [tasks.md](tasks.md) | Ordered build plan; every route and page has a task with a requirement reference |
+| [CHANGELOG.md](CHANGELOG.md) | Every refinement round, newest first, with before/after entries |
+
+## Long-term product specification
+
 Domain-organized specification set. Section wording and original requirement, property, and task numbers are preserved. Shared material lives in [00-overview](00-overview/README.md). Exact source snapshots are in [_source](_source/).
 
 | Folder | Scope |

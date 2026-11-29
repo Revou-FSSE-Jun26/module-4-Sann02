@@ -2,6 +2,30 @@
 
 Newest first. Each entry records what the Kiro-generated text said before, what it says after, and the targeted prompt or review finding that caused the change. Rounds 1 to 5 are summarised from the repository's own history logs (`docs/history/review-merge-change-log.md`, `docs/history/design-change-log.md`, and the commits listed). Round 6 is the assignment alignment done for the Flask and Next.js delivery.
 
+## Round 7: Traceability re-review (specs vs code vs tests)
+
+A fresh pass walked every criterion in `requirements.md` to its route or page, its task, and a test. It found criteria that were implemented but untested, and spec text that no longer matched the repository.
+
+### 7.1 R5.2 message did not match the API
+- **Finding:** "R5.2 says 400 'Title is required', but a request with no `title` returned Marshmallow's default 'Missing data for required field.'; only a blank title gave the spec text."
+- **Before:** `CardCreateSchema.title` used the default `required` message.
+- **After:** `error_messages={"required": "Title is required."}`. Test `test_missing_and_blank_card_title_say_title_is_required` covers both the missing and the blank case.
+
+### 7.2 Criteria with behaviour but no test
+- **Finding:** "R5.6 revert, R5.9 Column select, R6.5 '(edited)', R7.1 comment notification, R7.4 30 s polling, R8.1 300 ms debounce, R8.2 due-date filters, R8.3 grouping, R3.4 empty rename and R10.4 inline error have no test that would fail if the behaviour broke."
+- **Before:** Those criteria were checked only by manual use or by an E2E step that asserted something weaker (for example the My Tasks heading instead of the grouping).
+- **After:** New tests in `backend/tests/` (4), `frontend/__tests__/behaviour.test.tsx` (8), and `frontend/e2e/` (grouping assert, mobile spec). The revert test was checked by deleting `setColumns(previous)` and watching it fail.
+
+### 7.3 NFR4 had no automated check
+- **Finding:** "NFR4 (usable at 390 px) was verified once by hand."
+- **Before:** No mobile project in `playwright.config.ts`.
+- **After:** A `mobile-390` project runs `e2e/mobile.spec.ts`. It asserts no horizontal overflow on four pages, the card modal fits inside the viewport, and a Column-select move survives a reload.
+
+### 7.4 Task and design text that did not match the repository
+- **Finding:** "tasks.md F2 lists Dockerfiles and docker-compose.yml, which do not exist. design.md section 7 and R11.3 describe only a VPS, but the submission deploys to Vercel and Neon. specs/README.md did not list the delivery-scope files. There was no task for the React Testing Library suite."
+- **Before:** F2 "Dockerfiles, docker-compose.yml, nginx config"; design section 7 "Gunicorn behind nginx on a VPS"; no E0 task.
+- **After:** F2 lists the real VPS files; F2b covers Vercel and Neon; design section 7 has a two-target table and the serverless connection note; E0 and E4 tasks added; E5 records that NFR1 is still unmeasured; specs/README.md starts with the four delivery-scope files.
+
 ## Round 6: Assignment alignment (Flask + Next.js delivery scope)
 
 ### 6.1 Delivery-scope documents added at `specs/` root

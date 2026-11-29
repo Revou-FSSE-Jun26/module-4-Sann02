@@ -130,4 +130,11 @@ Frontend `useErrorHandler`: 401 "Your session expired", 403 "You do not have acc
 
 ## 7. Deployment
 
-Gunicorn serves Flask behind nginx on a VPS; `next start` serves the frontend; PostgreSQL on the same host or managed. Details: `docs/DEPLOYMENT.md`.
+Two supported targets, same code; only environment variables differ.
+
+| Target | Frontend | API | Database | Files |
+|---|---|---|---|---|
+| Vercel (submission) | Vercel project, root `frontend/` | Vercel Python function: `backend/api/index.py`, every path rewritten to it by `backend/vercel.json` | Neon PostgreSQL. API uses the pooled host (`-pooler`); migrations run with the direct host | `backend/vercel.json`, `.vercelignore` |
+| VPS (planned) | `next start` behind nginx | Gunicorn behind nginx, systemd | local or managed PostgreSQL | `deploy/`, `docs/DEPLOYMENT.md` |
+
+Serverless note: idle Vercel instances are frozen, so `SQLALCHEMY_ENGINE_OPTIONS` sets `pool_pre_ping` and `pool_recycle=280` to drop stale connections. Migrations never run inside the function; they run once from a developer machine with `flask db upgrade`.

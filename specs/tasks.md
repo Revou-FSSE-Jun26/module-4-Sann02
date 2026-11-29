@@ -24,9 +24,9 @@ Order rule: models → migration → auth → feature routes → frontend infras
 ## Phase C: Backend tests
 - [x] C1. Fixtures with isolated in-memory DB → `backend/tests/conftest.py`
 - [x] C2. Auth, users, health tests (_R1, R2, R10_) → `tests/test_auth_users.py`
-- [x] C3. Boards, columns, cards, position, search tests (_R3–R5, R8_) → `tests/test_boards_columns_cards.py`
+- [x] C3. Boards, columns, cards, position, search, due-date filters, empty rename (_R3–R5, R8_) → `tests/test_boards_columns_cards.py`
 - [x] C4. Comments tests 201/400/401/403 (_R6_) → `tests/test_comments.py`
-- [x] C5. Notifications and analytics tests (_R7, R9_) → `tests/test_notifications_analytics.py`
+- [x] C5. Notifications (assignment and comment triggers) and analytics tests (_R7, R9_) → `tests/test_notifications_analytics.py`
 - [x] C6. Guideline checks (_backend.md, database.md_) → `tests/test_guidelines.py`
 
 ## Phase D: Frontend
@@ -44,13 +44,17 @@ Order rule: models → migration → auth → feature routes → frontend infras
 - [x] D12. `/my-tasks` (_R8.3_), `/profile` (_R10.4_)
 
 ## Phase E: End-to-end tests
-- [x] E1. Playwright config with `BASE_URL` override (_NFR5_) → `frontend/playwright.config.ts`
+- [x] E0. Vitest + React Testing Library: components, FLOAT `computeOrder`, error mapping → `frontend/__tests__/components.test.tsx`; drag revert (R5.6), 30 s polling (R7.4), 300 ms debounce (R8.1), Column select (R5.9), "(edited)" (R6.5), profile toast and inline error (R10.4) → `frontend/__tests__/behaviour.test.tsx`
+- [x] E1. Playwright config with `BASE_URL` override and a `mobile-390` project (_NFR4, NFR5_) → `frontend/playwright.config.ts`
 - [x] E2. Four auth scenarios (_R2_) → `frontend/e2e/auth.spec.ts`
-- [x] E3. Kanban journey incl. drag and reload persistence (_R3–R8_) → `frontend/e2e/kanban-journey.spec.ts`
+- [x] E3. Kanban journey incl. drag and reload persistence; My Tasks grouped by board (_R3–R8_) → `frontend/e2e/kanban-journey.spec.ts`
+- [x] E4. Mobile 390 px: no horizontal overflow, modal inside the viewport, Column-select move persists (_NFR4, R5.9_) → `frontend/e2e/mobile.spec.ts`
+- [ ] E5. Measure NFR1 (p95 under 300 ms) against the deployed API. Not measured yet; needs the live URL.
 
 ## Phase F: Delivery
 - [x] F1. `.env.example` for backend and frontend, `.gitignore` (_NFR2_)
-- [x] F2. `Procfile`, Dockerfiles, `docker-compose.yml`, nginx config (_R11.3_) → `deploy/`
+- [x] F2. VPS config: `backend/Procfile`, nginx and systemd files (_R11.3_) → `deploy/`
+- [x] F2b. Vercel config: `backend/api/index.py`, `backend/vercel.json`, `.vercelignore` files; Neon PostgreSQL migrated with `flask db upgrade` (_R11.2, R11.3_)
 - [x] F3. README, `docs/API.md`, `docs/DEPLOYMENT.md`, `docs/VIOLATION_REPORT.md`
 - [ ] F4. Deploy to the VPS and run the Playwright suite against the public URL (_R11.3_). Needs the VPS and domain, done by the project owner.
 - [ ] F5. Capture screenshots listed in the README (_deliverable_)

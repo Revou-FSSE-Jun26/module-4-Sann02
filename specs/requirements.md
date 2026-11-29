@@ -123,4 +123,4 @@ Acceptance criteria use EARS. IDs (R1.1) are referenced from `design.md` and `ta
 
 - **R11.1** `GET /api/health` returns 200 `{ "data": { "status": "ok" } }`.
 - **R11.2** `flask db upgrade` creates the schema on an empty PostgreSQL database.
-- **R11.3** The Flask API and the Next.js app are reachable on public URLs. The target host is a VPS (see `docs/DEPLOYMENT.md`).
+- **R11.3** The Flask API and the Next.js app are reachable on public URLs. Submission target: Vercel (frontend and API) with Neon PostgreSQL. A VPS deployment (`docs/DEPLOYMENT.md`) follows later with no code changes.
