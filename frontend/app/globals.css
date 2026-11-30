@@ -57,6 +57,8 @@ body { min-height: 100dvh; background: var(--color-paper); color: var(--color-in
 .field-label { display: block; color: var(--color-ink-2); font-size: 13px; font-weight: 500; }
 .field { display: block; width: 100%; min-height: 40px; padding: var(--space-xs) var(--space-sm); border: 1px solid var(--color-rule); border-radius: 8px; background: var(--color-cotton); color: var(--color-ink); font-size: 14px; }
 .field::placeholder { color: var(--color-muted); }
+/* Search field needs room for the leading icon and the trailing Filters control. */
+.field.field-search { padding-inline: 40px 80px; }
 .field:hover:not(:disabled) { border-color: var(--color-rule-2); }
 .field:disabled { cursor: not-allowed; opacity: 0.55; }
 textarea.field { resize: vertical; line-height: 1.5; }

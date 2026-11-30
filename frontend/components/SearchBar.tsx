@@ -57,7 +57,7 @@ function SearchBar() {
         value={query}
         onChange={(event) => setQuery(event.target.value)}
         placeholder="Search cards…"
-        className="field pl-10 pr-20"
+        className="field field-search"
       />
       <details className="absolute right-1 top-1 z-[200] text-sm">
         <summary className="flex min-h-8 cursor-pointer list-none items-center rounded-input px-2 text-ink-2 hover:bg-paper-2 [&::-webkit-details-marker]:hidden">Filters</summary>
