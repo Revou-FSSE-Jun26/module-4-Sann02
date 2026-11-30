@@ -72,6 +72,17 @@ function BoardView({ board }: BoardViewProps) {
     }
   }
 
+  async function deleteCard(cardId: string) {
+    if (!window.confirm('Delete this task?')) return;
+    try {
+      await apiClient(`/api/cards/${cardId}`, { method: 'DELETE', token });
+      removeCard(cardId);
+      toastSuccess('Task deleted');
+    } catch (error) {
+      handleError(error);
+    }
+  }
+
   function replaceCard(updated: Card) {
     setColumns((current) => current.map((c) => ({ ...c, cards: c.cards.map((card) => (card.id === updated.id ? { ...card, ...updated } : card)) })));
   }
@@ -81,13 +92,13 @@ function BoardView({ board }: BoardViewProps) {
   }
 
   return (
-    <main className="mx-auto max-w-7xl p-4 sm:p-6">
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-        <h1 className="text-2xl font-semibold text-slate-800">{board.name}</h1>
-        <BaseButton variant="destructive" onClick={deleteBoard}>Delete board</BaseButton>
+    <main id="main" className="page py-10">
+      <div className="mb-8 flex flex-wrap items-center justify-between gap-3">
+        <h1 className="max-w-none">{board.name}</h1>
+        <BaseButton variant="destructive" size="sm" onClick={deleteBoard}>Delete board</BaseButton>
       </div>
 
-      <div className="flex snap-x gap-4 overflow-x-auto pb-4">
+      <div className="mx-[calc(var(--gutter)*-1)] flex snap-x items-start gap-4 overflow-x-auto px-(--gutter) pb-6">
         {columns.map((column) => (
           <section
             key={column.id}
@@ -95,19 +106,22 @@ function BoardView({ board }: BoardViewProps) {
             aria-label={column.name}
             onDragOver={onDragOver}
             onDrop={(event) => onDrop(event, column.id, null)}
-            className="w-[85vw] max-w-xs shrink-0 snap-start rounded-lg bg-slate-100 p-3 sm:w-72"
+            className="kanban-column w-[85vw] max-w-xs shrink-0 snap-start p-3 sm:w-72"
           >
-            <div className="flex items-start justify-between gap-2">
-              <div className="flex-1"><ColumnHeader name={column.name} cardCount={column.cards.length} /></div>
-              <button type="button" aria-label={`Delete column ${column.name}`} onClick={() => deleteColumn(column)} className="rounded p-1 text-slate-400 hover:text-red-600">✕</button>
-            </div>
-            <div className="min-h-12 space-y-2">
+            <ColumnHeader
+              name={column.name}
+              cardCount={column.cards.length}
+              onAddCard={() => document.getElementById(`new-card-${column.id}`)?.focus()}
+              onDeleteColumn={() => void deleteColumn(column)}
+            />
+            <div className="kanban-card-list min-h-12">
               {column.cards.map((card) => (
                 <CardItem
                   key={card.id}
                   card={card}
                   isDragging={draggingCardId === card.id}
                   onCardOpen={(c) => setOpenCardId(c.id)}
+                  onCardDelete={(id) => void deleteCard(id)}
                   onDragStart={onDragStart}
                   onDragEnd={onDragEnd}
                   onDrop={onDrop}
@@ -118,10 +132,10 @@ function BoardView({ board }: BoardViewProps) {
           </section>
         ))}
 
-        <form onSubmit={addColumn} className="w-[85vw] max-w-xs shrink-0 space-y-2 rounded-lg border-2 border-dashed border-slate-300 p-3 sm:w-72">
-          <label htmlFor="new-column-name" className="block text-sm font-medium">Add column</label>
-          <input id="new-column-name" value={columnName} onChange={(e) => setColumnName(e.target.value)} placeholder="Column name" maxLength={255} className="w-full rounded-md border border-slate-300 px-2 py-1 text-sm" />
-          <BaseButton type="submit" disabled={!columnName.trim()}>Add column</BaseButton>
+        <form onSubmit={addColumn} className="kanban-add-column w-[85vw] max-w-xs shrink-0 snap-start sm:w-72">
+          <label htmlFor="new-column-name" className="field-label">Add column</label>
+          <input id="new-column-name" value={columnName} onChange={(e) => setColumnName(e.target.value)} placeholder="Column name" maxLength={255} className="field" />
+          <BaseButton type="submit" variant="secondary" disabled={!columnName.trim()}>Add column</BaseButton>
         </form>
       </div>
 

@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 
+import { SearchIcon } from '@/components/shared/Icons';
 import { useAuth } from '@/context/AuthContext';
 import { useDebouncedValue } from '@/hooks/useDebouncedValue';
 import { useErrorHandler } from '@/hooks/useErrorHandler';
@@ -49,39 +50,40 @@ function SearchBar() {
   return (
     <div className="relative w-full sm:max-w-sm">
       <label htmlFor="card-search" className="sr-only">Search cards</label>
+      <SearchIcon className="pointer-events-none absolute left-3 top-3 text-muted" width={18} height={18} />
       <input
         id="card-search"
         type="search"
         value={query}
         onChange={(event) => setQuery(event.target.value)}
         placeholder="Search cards…"
-        className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+        className="field pl-10 pr-20"
       />
-      <details className="mt-1 text-xs text-slate-600">
-        <summary className="cursor-pointer">Filters</summary>
-        <div className="mt-2 grid grid-cols-2 gap-2 rounded-md bg-white p-2 shadow ring-1 ring-slate-200">
-          <label className="col-span-2 flex items-center gap-2">
-            <input type="checkbox" checked={onlyMine} onChange={(event) => setOnlyMine(event.target.checked)} /> Assigned to me
+      <details className="absolute right-1 top-1 z-[200] text-sm">
+        <summary className="flex min-h-8 cursor-pointer list-none items-center rounded-input px-2 text-ink-2 hover:bg-paper-2 [&::-webkit-details-marker]:hidden">Filters</summary>
+        <div className="stock absolute right-0 top-full mt-2 grid w-72 max-w-[85vw] grid-cols-2 gap-3 p-4">
+          <label className="col-span-2 flex items-center gap-2 text-ink-2">
+            <input type="checkbox" checked={onlyMine} onChange={(event) => setOnlyMine(event.target.checked)} className="size-4 accent-board" /> Assigned to me
           </label>
-          <label className="col-span-2">Label
-            <input value={label} onChange={(event) => setLabel(event.target.value)} className="mt-1 w-full rounded border border-slate-300 px-2 py-1" />
+          <label className="field-label col-span-2">Label
+            <input value={label} onChange={(event) => setLabel(event.target.value)} className="field mt-1" />
           </label>
-          <label>Due from
-            <input type="date" value={dueFrom} onChange={(event) => setDueFrom(event.target.value)} className="mt-1 w-full rounded border border-slate-300 px-2 py-1" />
+          <label className="field-label">Due from
+            <input type="date" value={dueFrom} onChange={(event) => setDueFrom(event.target.value)} className="field mt-1" />
           </label>
-          <label>Due to
-            <input type="date" value={dueTo} onChange={(event) => setDueTo(event.target.value)} className="mt-1 w-full rounded border border-slate-300 px-2 py-1" />
+          <label className="field-label">Due to
+            <input type="date" value={dueTo} onChange={(event) => setDueTo(event.target.value)} className="field mt-1" />
           </label>
         </div>
       </details>
       {hasSearched && (
-        <ul data-testid="search-results" className="absolute left-0 right-0 z-40 mt-1 max-h-72 overflow-y-auto rounded-md bg-white shadow-lg ring-1 ring-slate-200">
-          {results.length === 0 && <li className="p-3 text-sm text-slate-500">No cards found</li>}
+        <ul data-testid="search-results" className="stock absolute left-0 right-0 z-[100] mt-2 max-h-72 divide-y divide-rule overflow-y-auto">
+          {results.length === 0 && <li className="p-3 text-sm text-muted">No cards found</li>}
           {results.map((card) => (
             <li key={card.id}>
-              <Link href={`/boards/${card.board_id}`} className="block px-3 py-2 text-sm hover:bg-slate-50">
-                <span className="font-medium text-slate-800">{card.title}</span>
-                <span className="block text-xs text-slate-500">{card.board_name} · {card.column_name}</span>
+              <Link href={`/boards/${card.board_id}`} className="block px-3 py-2 text-sm hover:bg-paper-2">
+                <span className="block font-medium text-print">{card.title}</span>
+                <span className="block text-xs text-muted">{card.board_name}, {card.column_name}</span>
               </Link>
             </li>
           ))}

@@ -27,7 +27,7 @@ function AddCardForm({ columnId, columnName, onCardAdd }: AddCardFormProps) {
   }
 
   return (
-    <form onSubmit={onSubmit} className="mt-2 flex gap-2">
+    <form onSubmit={onSubmit} className="flex gap-2">
       <label htmlFor={`new-card-${columnId}`} className="sr-only">New card title in {columnName}</label>
       <input
         id={`new-card-${columnId}`}
@@ -35,9 +35,9 @@ function AddCardForm({ columnId, columnName, onCardAdd }: AddCardFormProps) {
         onChange={(event) => setTitle(event.target.value)}
         placeholder="Add a card"
         maxLength={255}
-        className="min-w-0 flex-1 rounded-md border border-slate-300 px-2 py-1 text-sm"
+        className="field min-w-0 flex-1 text-sm"
       />
-      <BaseButton type="submit" isLoading={isSaving} disabled={!title.trim()} aria-label={`Add card to ${columnName}`}>Add</BaseButton>
+      <BaseButton type="submit" variant="secondary" isLoading={isSaving} disabled={!title.trim()} aria-label={`Add card to ${columnName}`}>Add</BaseButton>
     </form>
   );
 }

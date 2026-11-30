@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 
+import { BellIcon } from '@/components/shared/Icons';
 import { useErrorHandler } from '@/hooks/useErrorHandler';
 import { useNotifications } from '@/hooks/useNotifications';
 
@@ -25,24 +26,24 @@ function NotificationBell() {
         aria-label={`Notifications, ${unreadCount} unread`}
         aria-expanded={isOpen}
         onClick={() => setIsOpen((open) => !open)}
-        className="relative rounded-full p-2 text-slate-600 hover:bg-slate-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+        className="icon-btn relative"
       >
-        <span aria-hidden="true">🔔</span>
+        <BellIcon width={22} height={22} />
         {unreadCount > 0 && (
-          <span data-testid="notification-count" className="absolute -right-1 -top-1 min-w-5 rounded-full bg-red-600 px-1 text-center text-xs font-semibold text-white">
+          <span data-testid="notification-count" className="fig absolute right-0.5 top-0.5 min-w-5 rounded-pill bg-board px-1 text-center text-xs font-medium leading-5 text-board-type">
             {unreadCount}
           </span>
         )}
       </button>
       {isOpen && (
-        <div data-testid="notification-list" className="absolute right-0 z-40 mt-2 w-72 max-w-[85vw] rounded-lg bg-white p-2 shadow-lg ring-1 ring-slate-200">
-          {notifications.length === 0 && <p className="p-3 text-sm text-slate-500">No notifications</p>}
-          <ul className="max-h-80 overflow-y-auto">
+        <div data-testid="notification-list" className="stock absolute right-0 z-[100] mt-2 w-80 max-w-[85vw] p-2">
+          {notifications.length === 0 && <p className="p-3 text-sm text-muted">No notifications</p>}
+          <ul className="max-h-80 divide-y divide-rule overflow-y-auto">
             {notifications.map((item) => (
-              <li key={item.id} className="flex items-start justify-between gap-2 rounded p-2 text-sm hover:bg-slate-50">
-                <span className={item.is_read ? 'text-slate-500' : 'font-medium text-slate-800'}>{item.message}</span>
+              <li key={item.id} className="flex items-start justify-between gap-3 px-2 py-3 text-sm">
+                <span className={item.is_read ? 'text-muted' : 'font-medium text-print'}>{item.message}</span>
                 {!item.is_read && (
-                  <button type="button" onClick={() => onMarkRead(item.id)} className="shrink-0 text-xs text-blue-600 underline">
+                  <button type="button" onClick={() => onMarkRead(item.id)} className="link shrink-0 rounded-input px-1 py-1 text-xs text-ink-2">
                     Mark read
                   </button>
                 )}

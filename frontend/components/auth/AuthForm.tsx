@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { useEffect, useState, type FormEvent } from 'react';
 
 import BaseButton from '@/components/shared/BaseButton';
+import { BoardMarkIcon } from '@/components/shared/Icons';
 import { useAuth } from '@/context/AuthContext';
 import { messageForError } from '@/hooks/useErrorHandler';
 import { toastSuccess } from '@/lib/toast';
@@ -73,32 +74,36 @@ function AuthForm({ mode }: AuthFormProps) {
   }
 
   return (
-    <main className="mx-auto flex min-h-screen max-w-md flex-col justify-center px-4 py-8">
-      <h1 className="mb-6 text-center text-2xl font-bold text-slate-800">{isRegister ? 'Create your account' : 'Log in to RevoTask'}</h1>
-      <form onSubmit={onSubmit} noValidate className="space-y-4 rounded-xl bg-white p-6 shadow">
+    <main id="main" className="mx-auto flex min-h-dvh w-full max-w-md flex-col justify-center px-4 py-8">
+      <p className="mb-6 flex items-center justify-center gap-2 text-lg font-semibold tracking-display text-ink">
+        <BoardMarkIcon />
+        RevoTask
+      </p>
+      <h1 className="mb-6 max-w-none text-center text-2xl">{isRegister ? 'Create your account' : 'Log in to RevoTask'}</h1>
+      <form onSubmit={onSubmit} noValidate className="stock space-y-4 p-6">
         {isRegister && (
           <div>
-            <label htmlFor="name" className="block text-sm font-medium">Name</label>
-            <input id="name" value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2" />
-            {errors.name && <p role="alert" className="mt-1 text-sm text-red-600">{errors.name}</p>}
+            <label htmlFor="name" className="field-label">Name</label>
+            <input id="name" value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" aria-invalid={errors.name ? true : undefined} className="field mt-1" />
+            {errors.name && <p role="alert" className="mt-1 text-sm text-error">{errors.name}</p>}
           </div>
         )}
         <div>
-          <label htmlFor="email" className="block text-sm font-medium">Email</label>
-          <input id="email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2" />
-          {errors.email && <p role="alert" className="mt-1 text-sm text-red-600">{errors.email}</p>}
+          <label htmlFor="email" className="field-label">Email</label>
+          <input id="email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" aria-invalid={errors.email ? true : undefined} className="field mt-1" />
+          {errors.email && <p role="alert" className="mt-1 text-sm text-error">{errors.email}</p>}
         </div>
         <div>
-          <label htmlFor="password" className="block text-sm font-medium">Password</label>
-          <input id="password" type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete={isRegister ? 'new-password' : 'current-password'} className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2" />
-          {errors.password && <p role="alert" className="mt-1 text-sm text-red-600">{errors.password}</p>}
+          <label htmlFor="password" className="field-label">Password</label>
+          <input id="password" type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete={isRegister ? 'new-password' : 'current-password'} aria-invalid={errors.password ? true : undefined} className="field mt-1" />
+          {errors.password && <p role="alert" className="mt-1 text-sm text-error">{errors.password}</p>}
         </div>
-        {formError && <p role="alert" data-testid="login-error" className="rounded bg-red-50 p-2 text-sm text-red-700">{formError}</p>}
+        {formError && <p role="alert" data-testid="login-error" className="rounded-input bg-paper-2 p-3 text-sm text-error ring-1 ring-inset ring-error">{formError}</p>}
         <BaseButton type="submit" isLoading={isSubmitting} className="w-full">{isRegister ? 'Register' : 'Log in'}</BaseButton>
       </form>
-      <p className="mt-4 text-center text-sm">
+      <p className="mt-4 text-center text-sm text-ink-2">
         {isRegister ? 'Already have an account? ' : 'New to RevoTask? '}
-        <Link href={isRegister ? '/login' : '/register'} className="text-blue-600 underline">
+        <Link href={isRegister ? '/login' : '/register'} className="link font-medium text-ink">
           {isRegister ? 'Log in' : 'Register'}
         </Link>
       </p>

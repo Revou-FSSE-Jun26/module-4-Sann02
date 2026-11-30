@@ -16,7 +16,7 @@ function CommentList({ comments, currentUserId, onCommentEdit, onCommentDelete }
   const [editingId, setEditingId] = useState<string | null>(null);
   const [draft, setDraft] = useState('');
 
-  if (comments.length === 0) return <p className="text-sm text-slate-500">No comments yet</p>;
+  if (comments.length === 0) return <p className="text-sm text-muted">No comments yet</p>;
 
   async function save(commentId: string) {
     if (!draft.trim()) return;
@@ -25,32 +25,32 @@ function CommentList({ comments, currentUserId, onCommentEdit, onCommentDelete }
   }
 
   return (
-    <ul className="space-y-3">
+    <ul className="divide-y divide-rule border-y border-rule">
       {comments.map((comment) => {
         const isOwn = comment.author_id === currentUserId;
         const isEdited = comment.updated_at !== comment.created_at;
         return (
-          <li key={comment.id} data-testid={`comment-${comment.id}`} data-updated-at={comment.updated_at} className="rounded-md bg-slate-50 p-3 text-sm">
-            <div className="flex items-center justify-between gap-2 text-xs text-slate-500">
-              <span className="font-medium text-slate-700">{comment.author_name ?? 'Unknown'}</span>
-              <span>{new Date(comment.created_at + 'Z').toLocaleString('en-GB')}{isEdited && ' (edited)'}</span>
+          <li key={comment.id} data-testid={`comment-${comment.id}`} data-updated-at={comment.updated_at} className="py-3 text-sm">
+            <div className="flex flex-wrap items-baseline justify-between gap-x-3 text-xs text-muted">
+              <span className="text-sm font-semibold text-print">{comment.author_name ?? 'Unknown'}</span>
+              <span className="fig">{new Date(comment.created_at + 'Z').toLocaleString('en-GB')}{isEdited && ' (edited)'}</span>
             </div>
             {editingId === comment.id ? (
               <div className="mt-2 space-y-2">
                 <label htmlFor={`edit-${comment.id}`} className="sr-only">Edit comment</label>
-                <textarea id={`edit-${comment.id}`} value={draft} onChange={(e) => setDraft(e.target.value)} rows={2} className="w-full rounded-md border border-slate-300 p-2" />
+                <textarea id={`edit-${comment.id}`} value={draft} onChange={(e) => setDraft(e.target.value)} rows={2} className="field" />
                 <div className="flex gap-2">
-                  <BaseButton onClick={() => save(comment.id)}>Save</BaseButton>
-                  <BaseButton variant="secondary" onClick={() => setEditingId(null)}>Cancel</BaseButton>
+                  <BaseButton size="sm" onClick={() => save(comment.id)}>Save</BaseButton>
+                  <BaseButton size="sm" variant="secondary" onClick={() => setEditingId(null)}>Cancel</BaseButton>
                 </div>
               </div>
             ) : (
-              <p className="mt-1 whitespace-pre-wrap text-slate-800">{comment.content}</p>
+              <p className="mt-1 whitespace-pre-wrap text-print">{comment.content}</p>
             )}
             {isOwn && editingId !== comment.id && (
               <div className="mt-2 flex gap-2">
-                <BaseButton variant="secondary" onClick={() => { setEditingId(comment.id); setDraft(comment.content); }}>Edit</BaseButton>
-                <BaseButton variant="destructive" onClick={() => onCommentDelete(comment.id)}>Delete</BaseButton>
+                <BaseButton size="sm" variant="secondary" onClick={() => { setEditingId(comment.id); setDraft(comment.content); }}>Edit</BaseButton>
+                <BaseButton size="sm" variant="secondary" className="text-error" onClick={() => onCommentDelete(comment.id)}>Delete</BaseButton>
               </div>
             )}
           </li>

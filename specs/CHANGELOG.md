@@ -1,5 +1,34 @@
 # Specification CHANGELOG
 
+## Current audit revision (2026-11-30)
+
+These entries describe documentation corrections made during this audit; they do not claim undocumented historical code changes.
+
+### A1. Project problem made explicit
+- **Before:** The project brief described the app but did not state the user problem it addresses.
+- **After:** README and requirements now state the team coordination problem and how boards, columns, tasks, assignments, and discussion address it.
+- **Reason:** The assessment asks for a clear problem statement alongside the project purpose.
+
+### A2. Performance target separated from evidence
+- **Before:** The README listed the p95 target among current qualities, which could imply it had been measured.
+- **After:** The README labels it as a target, and NFR1 specifies the measurement procedure and links the pending E5 task.
+- **Reason:** A performance claim needs measured evidence; no deployed measurement is available in this audit.
+
+### A3. FLOAT ordering field name aligned across layers
+- **Before:** “FLOAT order” could be mistaken for a database column literally named `float_order`.
+- **After:** The design names `order` as the actual `db.Float` column and documents its use in the migration, API, schemas, and services.
+- **Reason:** Keep assignment terminology consistent with the implemented schema and avoid introducing a breaking rename.
+
+### A4. Deployment status made explicit
+- **Before:** README wording said the apps deploy to Vercel and Neon without recording a verified public deployment.
+- **After:** Vercel and Neon are identified as targets; public URLs and live verification remain pending.
+- **Reason:** Avoid implying that deployment or availability was verified.
+
+### A5. Test evidence refreshed for this audit
+- **Before:** The README's “last run” table contained historical counts without distinguishing them from this audit's verification.
+- **After:** It records the current backend pass (88), frontend pass (19, after rerunning with normal filesystem access), the root Vitest sandbox startup blocker, and that Playwright was not run.
+- **Reason:** Report reproducible current evidence without treating test startup failures as passing tests.
+
 Newest first. Each entry records what the Kiro-generated text said before, what it says after, and the targeted prompt or review finding that caused the change. Rounds 1 to 5 are summarised from the repository's own history logs (`docs/history/review-merge-change-log.md`, `docs/history/design-change-log.md`, and the commits listed). Round 6 is the assignment alignment done for the Flask and Next.js delivery.
 
 ## Round 7: Traceability re-review (specs vs code vs tests)

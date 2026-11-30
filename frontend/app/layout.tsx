@@ -33,11 +33,21 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
 
   return (
     <html lang="en">
-      <body className="min-h-screen bg-slate-50 text-slate-700">
+      <head>
+        <link rel="preconnect" href="https://fonts.googleapis.com" />
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap" />
+      </head>
+      <body>
+        <a href="#main" className="skip-link">Skip to main content</a>
         <AuthProvider initialUser={user} initialToken={user ? token : null}>
-          <Header />
-          <ErrorBoundary>{children}</ErrorBoundary>
-          <Toaster position="bottom-center" />
+          <div className={user ? 'app-layout' : undefined}>
+            <Header />
+            <div className={user ? 'app-main' : undefined}>
+              <ErrorBoundary>{children}</ErrorBoundary>
+            </div>
+          </div>
+          <Toaster position="bottom-center" toastOptions={{ className: 'toast-card' }} />
         </AuthProvider>
       </body>
     </html>

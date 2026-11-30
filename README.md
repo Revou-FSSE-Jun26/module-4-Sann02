@@ -1,6 +1,10 @@
 # RevoTask
 
-RevoTask is a Trello-like task management app built through a spec-driven, AI-assisted workflow. Users create boards, organise work into columns, move cards by drag and drop (FLOAT ordering), discuss cards in comments, track assigned tasks, search cards, and get notified. The Next.js frontend and the Flask API deploy to Vercel with a Neon PostgreSQL database; a VPS deployment ([docs/DEPLOYMENT.md](docs/DEPLOYMENT.md)) is planned next and needs no code changes.
+RevoTask is a Trello-like task management app built through a spec-driven, AI-assisted workflow. Users create boards, organise work into columns, move cards by drag and drop (FLOAT ordering), discuss cards in comments, track assigned tasks, search cards, and get notified.
+
+**Problem statement:** Small teams need a shared view of work that makes task ownership and progress visible. RevoTask provides boards, workflow columns, and cards with assignment, discussion, search, and notifications in one place.
+
+The assignment implementation is the Next.js frontend and Flask API with PostgreSQL. Vercel and Neon are the documented submission targets; deployment is not verified in this repository. The VPS deployment ([docs/DEPLOYMENT.md](docs/DEPLOYMENT.md)) is planned.
 
 **Live URLs:** frontend `https://<your-domain>` · API `https://api.<your-domain>` (fill in after deployment)
 
@@ -14,7 +18,7 @@ RevoTask is a Trello-like task management app built through a spec-driven, AI-as
 | `frontend/` | Next.js app: `app/`, `components/shared/`, `hooks/`, `lib/`, `__tests__/`, `e2e/`, `playwright-report/` |
 | `deploy/` | nginx and systemd files for the VPS |
 | `docs/` | API reference, deployment, user guide, development guide, violation report, screenshots, Postman collection |
-| `server/`, `web/`, `shared/` | Earlier Express/Vite prototype, kept for history; not used by this release |
+| `server/`, `web/`, `shared/` | Separate TypeScript Express/Vite workspaces with root npm scripts; not the Flask + Next.js assignment implementation |
 
 ## Project brief
 
@@ -22,7 +26,7 @@ RevoTask is a Trello-like task management app built through a spec-driven, AI-as
 - **User roles:** visitor (register/login only), board member (manages own boards, cards, comments), board administrator (the board owner: also deletes board/columns and reads analytics). Full role table in [specs/requirements.md](specs/requirements.md#1-project-brief).
 - **Core features:** listed below.
 - **Tech stack:** listed below.
-- **Non-functional requirements:** 95% of API requests under 300 ms; passwords stored only as hashes, no committed secrets; moved cards persist after reload; usable at 390 px; full test suites pass (NFR1–NFR5 in `specs/requirements.md`).
+- **Non-functional requirements:** target p95 API latency under 300 ms; password and secret handling; persisted card positions; 390 px usability; automated testability (NFR1–NFR5 in `specs/requirements.md`). NFR1 has not been measured against a deployed instance.
 
 ## AI workflow summary
 
@@ -50,7 +54,7 @@ RevoTask is a Trello-like task management app built through a spec-driven, AI-as
 
 Next.js 16, React 19, TypeScript, Tailwind CSS 4, react-hot-toast, Vitest + React Testing Library, Playwright · Flask 3, SQLAlchemy 2, Flask-Migrate, Flask-JWT-Extended, Flask-CORS, Marshmallow, python-dotenv, Gunicorn · PostgreSQL (Neon) · Vercel for deployment, VPS (Ubuntu, nginx, systemd, Let's Encrypt) planned · Kiro and Kiro CLI as the AI tools.
 
-Deployment: the brief names Railway and Vercel, and the course instructor specified a VPS. The Railway free trial had ended, so the submission runs both apps on Vercel (`backend/api/index.py` + `backend/vercel.json` for Flask) with Neon PostgreSQL. The VPS setup (`deploy/`, `docs/DEPLOYMENT.md`) comes next and uses the same code.
+Deployment target: Vercel frontend and API (`backend/api/index.py` + `backend/vercel.json`) with Neon PostgreSQL. No public deployment URL or live-service verification is recorded yet. The VPS setup (`deploy/`, `docs/DEPLOYMENT.md`) is also documented for later use.
 
 ## Run locally
 
@@ -78,11 +82,12 @@ npm run dev                     # http://localhost:3000
 
 ## Run the tests
 
-| Layer | Command | Where | Result at last run |
+| Layer | Command | Where | Verification in this audit |
 |---|---|---|---|
-| pytest unit + API e2e + guideline checks | `pytest -v` | `backend/` | 88 passed |
-| React Testing Library (incl. drag revert, 30 s polling, 300 ms debounce) | `npm test` | `frontend/` | 19 passed |
-| Playwright E2E (desktop + `mobile-390` project) | `npx playwright test` | `frontend/` | 7 passed (local production build) |
+| pytest unit + API e2e + guideline checks | `python -m pytest -q` | `backend/` | 88 passed |
+| React Testing Library | `npm test` | `frontend/` | 19 passed (with normal filesystem access; sandboxed run hit Windows `EPERM` resolving Vite) |
+| Vitest workspaces | `npm test` | repository root | Could not start: Windows `EPERM` resolving `node_modules/vitest/dist/spy.js` |
+| Playwright E2E | `npx playwright test` | `frontend/` | Not run in this audit |
 
 Playwright:
 ```bash

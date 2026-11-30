@@ -1,18 +1,26 @@
 {
   "name": "revotask",
   "private": true,
+  "type": "module",
   "engines": { "node": ">=20" },
-  "workspaces": ["server", "web"],
+  "workspaces": ["server", "web", "shared"],
   "scripts": {
     "dev": "concurrently -k \"npm:dev --workspace server\" \"npm:dev --workspace web\"",
     "build": "npm run build --workspace server && npm run build --workspace web",
     "db:migrate": "npm run db:migrate --workspace server",
+    "lint": "eslint .",
     "test": "vitest run"
   },
   "devDependencies": {
+    "@eslint/js": "^9.39.1",
+    "@types/supertest": "^6.0.3",
     "concurrently": "^9.2.1",
-    "typescript": "^5.9.3",
+    "eslint": "^9.39.1",
     "fast-check": "^4.3.0",
-    "vitest": "^3.2.4"
+    "supertest": "^7.1.4",
+    "typescript": "^5.9.3",
+    "typescript-eslint": "^8.46.4",
+    "vitest": "^3.2.4",
+    "zod": "^4.1.12"
   }
 }

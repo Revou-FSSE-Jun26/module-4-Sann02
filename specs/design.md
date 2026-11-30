@@ -50,6 +50,10 @@ class Comment(BaseModel):       # comments: content (Text), card_id, author_id
 class Notification(BaseModel):  # notifications: message, is_read, user_id, card_id
 ```
 
+`order` is the persisted FLOAT ordering column for both `BoardColumn` and `Card` (the assignment's “float order” field). It is named `order` in the SQLAlchemy model, migration, API payloads, schemas, and services; there is no separate `float_order` column.
+
+Relationships: a User owns many Boards; a Board has many BoardColumns; a BoardColumn has many Cards; a Card belongs to one creator and optionally one assignee; a Card has many Comments and Notifications; a Comment belongs to one author; a Notification belongs to one recipient. The corresponding foreign keys are shown in the model listing. Soft-deleted boards and columns are excluded from active reads, and deletes stamp their descendants.
+
 Why FLOAT order: a drag writes one row (the midpoint of the neighbours) and concurrent moves rarely conflict. Integer positions require renumbering every sibling. Trade-off: repeated halving eventually loses float precision; a rebalance job is a future task (see `tasks.md` T-future).
 
 ## 3. API contract (requirement → route → code)

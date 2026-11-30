@@ -99,6 +99,66 @@ app.get('/health', asyncRoute(async (_req, res) => {
   res.json({ status: 'ok' });
 }));
 
+// R4.1: expose only the signed-in user's profile fields.
+app.get('/me', requireSession, asyncRoute(async (req, res) => {
+  const result = await sql<{id:string;display_name:string|null;email:string|null;avatar_key:string|null;email_verified_at:Date|null;created_at:Date}>`
+    SELECT id, display_name, email, avatar_key, email_verified_at, created_at FROM users WHERE id=${req.userId} AND erased_at IS NULL
+  `.execute(db);
+  const user=result.rows[0];
+  if(!user) return fail(res,404,'NOT_FOUND');
+  res.json({user});
+}));
+
+// Avatar uploads remain unavailable until the image decoder is installed. Header-only
+// validation is unsafe because it cannot verify the decoded format or pixel dimensions.
+app.put('/me/avatar', requireSession, asyncRoute(async (_req, res) => {
+  return fail(res, 503, 'AVATAR_DECODER_UNAVAILABLE', 'Avatar upload is blocked until sharp is installed');
+}));
+
+app.get('/users/:id/avatar', requireSession, asyncRoute(async (req, res) => {
+  if (!idSchema.safeParse(req.params.id).success) return fail(res, 404, 'PROFILE_NOT_AVAILABLE');
+  const row = await sql<{avatar_key:string|null;shared:boolean}>`
+    SELECT target.avatar_key,
+      (req.userId=${req.params.id} OR EXISTS (
+        SELECT 1 FROM board_members viewer_members
+        JOIN boards b ON b.id=viewer_members.board_id AND b.deleted_at IS NULL
+        JOIN board_members target_members ON target_members.board_id=b.id
+        WHERE viewer_members.user_id=${req.userId} AND target_members.user_id=${req.params.id}
+      )) AS shared
+    FROM users target WHERE target.id=${req.params.id} AND target.erased_at IS NULL
+  `.execute(db);
+  if (!row.rows[0]?.shared || !row.rows[0].avatar_key) return fail(res, 404, 'PROFILE_NOT_AVAILABLE');
+  return fail(res, 503, 'AVATAR_DECODER_UNAVAILABLE', 'Avatar storage is unavailable until the decoder is installed');
+}));
+
+app.get('/users/:id', requireSession, asyncRoute(async (req, res) => {
+  if (!idSchema.safeParse(req.params.id).success) return fail(res, 404, 'PROFILE_NOT_AVAILABLE');
+  const result = await sql<{display_name:string|null;avatar_key:string|null;shared:boolean}>`
+    SELECT target.display_name, target.avatar_key,
+      (EXISTS (
+        SELECT 1 FROM board_members viewer_members
+        JOIN boards b ON b.id=viewer_members.board_id AND b.deleted_at IS NULL
+        JOIN board_members target_members ON target_members.board_id=b.id
+        WHERE viewer_members.user_id=${req.userId} AND target_members.user_id=target.id
+      )) AS shared
+    FROM users target WHERE target.id=${req.params.id} AND target.erased_at IS NULL
+  `.execute(db);
+  const user = result.rows[0];
+  if (!user?.shared) return fail(res, 404, 'PROFILE_NOT_AVAILABLE');
+  res.json({user:{display_name:user.display_name,avatar_url:user.avatar_key?`/users/${req.params.id}/avatar`:null}});
+}));
+
+app.patch('/me', requireSession, asyncRoute(async (req, res) => {
+  const parsed=z.object({displayName:displayNameSchema}).strict().safeParse(req.body);
+  if(!parsed.success) return fail(res,400,'VALIDATION_ERROR');
+  const updated=await sql<{id:string;display_name:string|null;email:string|null;avatar_key:string|null;email_verified_at:Date|null}>`
+    UPDATE users SET display_name=${parsed.data.displayName} WHERE id=${req.userId} AND erased_at IS NULL
+    RETURNING id,display_name,email,avatar_key,email_verified_at
+  `.execute(db);
+  if(!updated.rows[0]) return fail(res,404,'NOT_FOUND');
+  res.json({user:updated.rows[0]});
+}));
+
 app.get('/auth/csrf',requireSession,asyncRoute(async(req,res)=>{
   const session=(await sql<{id:string}>`SELECT id FROM sessions WHERE token_hash=${tokenHash(req.cookies[cookieName])}`.execute(db)).rows[0];
   if(!session) return fail(res,401,'AUTHENTICATION_REQUIRED');
@@ -149,19 +209,52 @@ app.post('/auth/verify', asyncRoute(async (req, res) => {
   const parsed = z.object({ token: z.string().min(20) }).safeParse(req.body);
   if (!parsed.success) return fail(res, 401, 'INVALID_VERIFICATION_TOKEN');
   const accepted = await db.transaction().execute(async (trx) => {
-    const token = await sql<{ id: string; user_id: string }>`
+    const token = await sql<{ id: string; user_id: string; kind:string; pending_email:string|null }>`
       SELECT id,user_id FROM single_use_tokens WHERE token_hash=${tokenHash(parsed.data.token)}
         AND kind='verification' AND used_at IS NULL AND expires_at > now() FOR UPDATE
     `.execute(trx);
     const row = token.rows[0];
     if (!row) return false;
     await sql`UPDATE single_use_tokens SET used_at=now() WHERE id=${row.id}`.execute(trx);
-    await sql`UPDATE users SET email_verified_at=now() WHERE id=${row.user_id}`.execute(trx);
+    if(row.kind==='email_change' && row.pending_email) await sql`UPDATE users SET email=${row.pending_email},email_lower=${row.pending_email} WHERE id=${row.user_id}`.execute(trx);
+    else await sql`UPDATE users SET email_verified_at=now() WHERE id=${row.user_id}`.execute(trx);
     await sql`UPDATE email_queue SET sent_at=COALESCE(sent_at,now()) WHERE token_id=${row.id}`.execute(trx);
     return true;
   });
   if (!accepted) return fail(res, 401, 'INVALID_VERIFICATION_TOKEN');
   res.json({ verified: true });
+}));
+
+app.post('/me/email', requireSession, asyncRoute(async(req,res)=>{
+  const parsed=z.object({email:emailSchema,currentPassword:z.string().min(1).max(128)}).strict().safeParse(req.body);
+  if(!parsed.success) return fail(res,400,'VALIDATION_ERROR');
+  const accountKey=createHmac('sha256',ipHashKey).update(`email-change-account:${req.userId}`).digest();
+  const ipKey=createHmac('sha256',ipHashKey).update(`email-change-ip:${req.ip ?? req.socket.remoteAddress ?? 'unknown'}`).digest();
+  const limits=await sql<{minute_count:string;account_count:string;ip_count:string}>`
+    SELECT count(*) FILTER(WHERE bucket_type='email_change_account' AND hashed_key=${accountKey} AND occurred_at>now()-interval '60 seconds') AS minute_count,
+      count(*) FILTER(WHERE bucket_type='email_change_account' AND hashed_key=${accountKey} AND occurred_at>now()-interval '1 hour') AS account_count,
+      count(*) FILTER(WHERE bucket_type='email_change_ip' AND hashed_key=${ipKey} AND occurred_at>now()-interval '1 hour') AS ip_count
+    FROM rate_limit_events WHERE occurred_at>now()-interval '1 hour'
+      AND ((bucket_type='email_change_account' AND hashed_key=${accountKey}) OR (bucket_type='email_change_ip' AND hashed_key=${ipKey}))
+  `.execute(db);
+  if(Number(limits.rows[0]?.minute_count??0)>=1||Number(limits.rows[0]?.account_count??0)>=5||Number(limits.rows[0]?.ip_count??0)>=20) return fail(res,429,'RATE_LIMITED');
+  const user=await sql<{password_hash:string}>`SELECT password_hash FROM users WHERE id=${req.userId} AND erased_at IS NULL`.execute(db);
+  if(!user.rows[0] || !(await withArgon2Slot(()=>argon2.verify(user.rows[0]!.password_hash,parsed.data.currentPassword)))) return fail(res,403,'INVALID_CURRENT_PASSWORD');
+  const rawToken=randomBytes(32).toString('base64url');
+  try {
+    await db.transaction().execute(async trx=>{
+      const existing=await sql`SELECT id FROM users WHERE email_lower=${parsed.data.email} AND id<>${req.userId} FOR UPDATE`.execute(trx);
+      if(existing.rows.length) throw new Error('EMAIL_IN_USE');
+      await sql`UPDATE single_use_tokens SET used_at=now() WHERE user_id=${req.userId} AND kind='email_change' AND used_at IS NULL`.execute(trx);
+      const token=await sql<{id:string}>`INSERT INTO single_use_tokens(kind,user_id,token_hash,expires_at,pending_email) VALUES('email_change',${req.userId},${tokenHash(rawToken)},now()+interval '24 hours',${parsed.data.email}) RETURNING id`.execute(trx);
+      await sql`INSERT INTO email_queue(token_id,recipient_email,template) VALUES(${token.rows[0]!.id},${parsed.data.email},'email_change')`.execute(trx);
+      await sql`INSERT INTO rate_limit_events(hashed_key,bucket_type) VALUES(${accountKey},'email_change_account'),(${ipKey},'email_change_ip')`.execute(trx);
+    });
+  } catch(error) {
+    if(error instanceof Error && error.message==='EMAIL_IN_USE') return fail(res,409,'EMAIL_IN_USE');
+    return fail(res,503,'MESSAGE_ENQUEUE_UNAVAILABLE');
+  }
+  res.status(202).json({message:'Verification sent'});
 }));
 
 app.post('/auth/login', asyncRoute(async (req, res) => {
@@ -207,6 +300,19 @@ app.post('/auth/logout', requireSession, asyncRoute(async (req,res) => {
   res.status(204).end();
 }));
 
+app.put('/me/password', requireSession, asyncRoute(async(req,res)=>{
+  const parsed=z.object({currentPassword:z.string().min(1).max(128),newPassword:passwordSchema}).strict().safeParse(req.body);
+  if(!parsed.success) return fail(res,400,'VALIDATION_ERROR');
+  const user=await sql<{password_hash:string}>`SELECT password_hash FROM users WHERE id=${req.userId} AND erased_at IS NULL`.execute(db);
+  if(!user.rows[0] || !(await withArgon2Slot(()=>argon2.verify(user.rows[0]!.password_hash,parsed.data.currentPassword)))) return fail(res,403,'INVALID_CURRENT_PASSWORD');
+  const passwordHash=await withArgon2Slot(()=>argon2.hash(parsed.data.newPassword,{type:argon2.argon2id}));
+  await db.transaction().execute(async trx=>{
+    await sql`UPDATE users SET password_hash=${passwordHash} WHERE id=${req.userId}`.execute(trx);
+    await sql`DELETE FROM sessions WHERE user_id=${req.userId} AND token_hash<>${tokenHash(req.cookies[cookieName])}`.execute(trx);
+  });
+  res.json({changed:true});
+}));
+
 app.post('/boards', requireSession, asyncRoute(async (req,res) => {
   const parsed=z.object({name:z.string().trim().min(1).max(100),timeZone:z.string().optional()}).safeParse(req.body);
   if(!parsed.success) return fail(res,400,'VALIDATION_ERROR');
@@ -220,7 +326,7 @@ app.post('/boards', requireSession, asyncRoute(async (req,res) => {
 
 app.post('/boards/:boardId/leave',requireSession,asyncRoute(async(req,res)=>{
   if(!idSchema.safeParse(req.params.boardId).success) return fail(res,404,'NOT_FOUND');
-  try { await leaveBoard(req.params.boardId,req.userId!); res.status(204).end(); }
+  try { await leaveBoard(req.params.boardId as string,req.userId!); res.status(204).end(); }
   catch(error) {
     if(error instanceof MembershipError) return fail(res,error.code==='NOT_FOUND'?404:409,error.code);
     throw error;
@@ -323,5 +429,8 @@ app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
   if (!res.headersSent) fail(res,500,'INTERNAL_ERROR');
 });
 
-const server=app.listen(port,()=>console.log(`RevoTask API listening on ${port}`));
-for(const signal of ['SIGINT','SIGTERM'] as const) process.on(signal,()=>server.close(()=>{void db.destroy();void pool.end();}));
+export { app };
+if (process.env.NODE_ENV !== 'test') {
+  const server=app.listen(port,()=>console.log(`RevoTask API listening on ${port}`));
+  for(const signal of ['SIGINT','SIGTERM'] as const) process.on(signal,()=>server.close(()=>{void db.destroy();void pool.end();}));
+}

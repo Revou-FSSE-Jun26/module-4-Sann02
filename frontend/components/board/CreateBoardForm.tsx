@@ -34,7 +34,7 @@ function CreateBoardForm() {
   }
 
   return (
-    <form onSubmit={onSubmit} className="flex flex-col gap-2 sm:flex-row">
+    <form onSubmit={onSubmit} className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row">
       <label htmlFor="new-board-name" className="sr-only">New board name</label>
       <input
         id="new-board-name"
@@ -42,7 +42,7 @@ function CreateBoardForm() {
         onChange={(event) => setName(event.target.value)}
         placeholder="New board name"
         maxLength={255}
-        className="w-full rounded-md border border-slate-300 px-3 py-2 sm:max-w-xs"
+        className="field sm:w-72"
       />
       <BaseButton type="submit" isLoading={isSaving} disabled={!name.trim()}>Create board</BaseButton>
     </form>

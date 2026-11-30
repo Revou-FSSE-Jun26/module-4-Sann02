@@ -4,6 +4,8 @@ This file is the delivery-scope specification for the Flask + Next.js build. The
 
 ## 1. Project brief
 
+**Problem statement.** Small teams need a shared view of work that makes task ownership and progress visible. RevoTask addresses this by keeping tasks, workflow stages, assignment, and discussion together on a board.
+
 **Overview.** RevoTask is a Trello-like task management web app. People organise work on boards of columns and cards, move cards between columns by drag and drop, discuss cards in comments, track assigned tasks, and see unread notifications.
 
 **User roles.**
@@ -113,11 +115,11 @@ Acceptance criteria use EARS. IDs (R1.1) are referenced from `design.md` and `ta
 
 ## 4. Non-functional requirements
 
-- **NFR1 Performance.** 95% of API requests complete in under 300 ms on the deployed instance with 100 boards for one user.
-- **NFR2 Security.** Passwords are stored only as salted hashes. No secret is committed. `JWT_SECRET_KEY` must be set in production or start-up fails. CORS allows only configured origins.
-- **NFR3 Reliability.** A moved card keeps its position after reload. Every API failure is JSON in the envelope, never a traceback.
-- **NFR4 Responsive and accessible.** Pages are usable at 390 px width without clipped content. Forms have labels, buttons have visible focus, and the modal is a `role="dialog"`.
-- **NFR5 Testability.** `pytest -v` passes. The Playwright suite passes with no `waitForTimeout`.
+- **NFR1 Performance.** Target: p95 of API requests is under 300 ms on the deployed instance with 100 boards for one user. **Acceptance check:** run a recorded latency sample against the deployed API and verify the p95 is below 300 ms. This remains unverified until deployment; see E5 in `tasks.md`.
+- **NFR2 Security.** Passwords are stored only as salted hashes. No secret is committed. `JWT_SECRET_KEY` must be set in production or start-up fails. CORS allows only configured origins. **Acceptance check:** inspect the password storage path and configuration, verify production rejects the development secret, and scan tracked files for credentials.
+- **NFR3 Reliability.** A moved card keeps its position after reload. Every API failure is JSON in the envelope, never a traceback. **Acceptance check:** the card movement E2E reload assertion passes, and API error tests assert JSON envelopes without traceback content.
+- **NFR4 Responsive and accessible.** Pages are usable at 390 px width without clipped content. Forms have labels, buttons have visible focus, and the modal is a `role="dialog"`. **Acceptance check:** the 390 px Playwright checks report no horizontal overflow; inspect form labels, focus styles, and dialog role.
+- **NFR5 Testability.** Backend and frontend automated suites pass. The Playwright suite passes with no `waitForTimeout`. **Acceptance check:** run `python -m pytest -v` from `backend/`, `npm test` from `frontend/`, and `npx playwright test` from `frontend/`; confirm the E2E sources contain no `waitForTimeout`.
 
 ## 5. Deployment requirements
 

@@ -37,18 +37,18 @@ export default function ProfilePage() {
   }
 
   return (
-    <main className="mx-auto max-w-md p-4 sm:p-6">
-      <h1 className="mb-4 text-2xl font-semibold text-slate-800">Profile</h1>
-      <form onSubmit={onSubmit} noValidate className="space-y-4 rounded-xl bg-white p-6 shadow">
+    <main id="main" className="page max-w-xl py-10">
+      <h1 className="mb-8">Profile</h1>
+      <form onSubmit={onSubmit} noValidate className="stock space-y-4 p-6">
         <div>
-          <label htmlFor="profile-name" className="block text-sm font-medium">Name</label>
-          <input id="profile-name" value={name} onChange={(e) => setName(e.target.value)} className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2" />
+          <label htmlFor="profile-name" className="field-label">Name</label>
+          <input id="profile-name" value={name} onChange={(e) => setName(e.target.value)} className="field mt-1" />
         </div>
         <div>
-          <label htmlFor="profile-email" className="block text-sm font-medium">Email</label>
-          <input id="profile-email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2" />
+          <label htmlFor="profile-email" className="field-label">Email</label>
+          <input id="profile-email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} className="field mt-1" />
         </div>
-        {error && <p role="alert" className="rounded bg-red-50 p-2 text-sm text-red-700">{error}</p>}
+        {error && <p role="alert" className="rounded-input bg-paper-2 p-3 text-sm text-error ring-1 ring-inset ring-error">{error}</p>}
         <BaseButton type="submit" isLoading={isSaving}>Save profile</BaseButton>
       </form>
     </main>

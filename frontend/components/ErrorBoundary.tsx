@@ -25,9 +25,9 @@ class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundaryState> {
   render() {
     if (!this.state.hasError) return this.props.children;
     return (
-      <div role="alert" className="m-6 rounded-lg bg-red-50 p-6 text-red-800">
-        <p className="font-medium">Something went wrong.</p>
-        <button type="button" className="mt-3 underline" onClick={() => this.setState({ hasError: false })}>
+      <div role="alert" className="stock page my-10 max-w-xl p-6 text-print">
+        <p className="text-lg font-semibold">Something went wrong.</p>
+        <button type="button" className="link mt-3 rounded-input" onClick={() => this.setState({ hasError: false })}>
           Try again
         </button>
       </div>
