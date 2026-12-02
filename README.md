@@ -4,9 +4,9 @@ RevoTask is a Trello-like task management app built through a spec-driven, AI-as
 
 **Problem statement:** Small teams need a shared view of work that makes task ownership and progress visible. RevoTask provides boards, workflow columns, and cards with assignment, discussion, search, and notifications in one place.
 
-The assignment implementation is the Next.js frontend and Flask API with PostgreSQL. Vercel and Neon are the documented submission targets; deployment is not verified in this repository. The VPS deployment ([docs/DEPLOYMENT.md](docs/DEPLOYMENT.md)) is planned.
+The assignment implementation is the Next.js frontend and Flask API with PostgreSQL, deployed on Vercel with Neon PostgreSQL. The VPS deployment ([docs/DEPLOYMENT.md](docs/DEPLOYMENT.md)) is planned.
 
-**Live URLs:** frontend `https://<your-domain>` · API `https://api.<your-domain>` (fill in after deployment)
+**Live URLs:** frontend https://revotask-frontend.vercel.app/ · API https://revotask-api-pi.vercel.app/
 
 ## Repository layout
 
@@ -54,7 +54,7 @@ The assignment implementation is the Next.js frontend and Flask API with Postgre
 
 Next.js 16, React 19, TypeScript, Tailwind CSS 4, react-hot-toast, Vitest + React Testing Library, Playwright · Flask 3, SQLAlchemy 2, Flask-Migrate, Flask-JWT-Extended, Flask-CORS, Marshmallow, python-dotenv, Gunicorn · PostgreSQL (Neon) · Vercel for deployment, VPS (Ubuntu, nginx, systemd, Let's Encrypt) planned · Kiro and Kiro CLI as the AI tools.
 
-Deployment target: Vercel frontend and API (`backend/api/index.py` + `backend/vercel.json`) with Neon PostgreSQL. No public deployment URL or live-service verification is recorded yet. The VPS setup (`deploy/`, `docs/DEPLOYMENT.md`) is also documented for later use.
+Deployment target: Vercel frontend and API (`backend/api/index.py` + `backend/vercel.json`) with Neon PostgreSQL. Live at https://revotask-frontend.vercel.app/ (frontend) and https://revotask-api-pi.vercel.app/ (API). The VPS setup (`deploy/`, `docs/DEPLOYMENT.md`) is also documented for later use.
 
 ## Run locally
 
